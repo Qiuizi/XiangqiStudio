@@ -3,40 +3,110 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="CEL（Chess Engine Lab）：中国象棋、国际象棋、五子棋与围棋的对弈和引擎分析工作台，网页无需账号。">
+  <meta name="description" content="CEL（Chess Engine Lab）是开源多棋种引擎工作台。网页可玩中国象棋、国际象棋、五子棋和围棋；桌面版可接入 Pikafish、Stockfish、Rapfi 与 KataGo。">
+  <meta name="theme-color" content="#f8f7f2">
+  <meta property="og:title" content="CEL · Chess Engine Lab">
+  <meta property="og:description" content="四种棋，一个引擎工作台。网页直接开局，桌面接入你选的引擎。">
+  <meta property="og:image" content="https://qiuizi.github.io/CEL/images/launch/chess.webp">
   <link rel="canonical" href="https://qiuizi.github.io/CEL/">
-  <title>CEL · Chess Engine Lab</title>
   <link rel="icon" type="image/svg+xml" href="./play/xiangqi.svg">
-  <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./site.css?v=launch">
+  <script src="./site.js" defer></script>
+  <title>CEL · Chess Engine Lab</title>
 </head>
 <body>
-  <a class="skip-link" href="#games">跳到棋种选择</a>
-  <header class="top">
-    <div class="shell top-inner">
-      <a class="brand" href="./" aria-current="page">
-        <img src="./play/xiangqi.svg" width="30" height="30" alt="">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="masthead">
+    <div class="wrap mast-inner">
+      <a class="brand" href="./" aria-label="CEL 首页" aria-current="page">
+        <img src="./play/xiangqi.svg" width="32" height="32" alt="">
         <span>CEL</span>
       </a>
-      <nav class="resources" aria-label="项目">
-        <a href="https://github.com/Qiuizi/CEL/releases/latest" aria-label="Windows 历史版本">Windows 旧版</a>
-        <a href="https://github.com/Qiuizi/CEL">GitHub</a>
+      <nav class="mast-links" aria-label="主要导航">
+        <a href="#engines">引擎</a>
+        <a href="#desktop">桌面版</a>
+        <a class="github" href="https://github.com/Qiuizi/CEL" aria-label="GitHub 源码仓库">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.76-.24.76-.54v-2.09c-3.12.68-3.78-1.33-3.78-1.33-.51-1.3-1.24-1.64-1.24-1.64-1.02-.7.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 1.71 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.5-.28-5.12-1.25-5.12-5.54 0-1.22.44-2.22 1.15-3.01-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.08 1.15a10.73 10.73 0 0 1 5.61 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.54.23 2.68.12 2.96.71.79 1.14 1.79 1.14 3.01 0 4.3-2.62 5.25-5.13 5.53.41.35.77 1.03.77 2.08v3.09c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg>
+          GitHub
+        </a>
       </nav>
     </div>
   </header>
 
-  <main class="shell home">
-    <section class="directory" aria-labelledby="title">
-      <h1 id="title">Chess Engine Lab</h1>
-      <nav class="games" id="games" aria-label="棋种">
-        <a href="./play/?game=xiangqi">中国象棋</a>
-        <a href="./play/?game=chess">国际象棋</a>
-        <a href="./play/?game=gomoku">五子棋</a>
-        <a href="./play/?game=go">围棋</a>
-      </nav>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="title">
+      <div class="intro">
+        <p class="product-name">Chess Engine Lab</p>
+        <h1 id="title">四种棋。<br><span>一个引擎<br class="tablet-break">工作台。</span></h1>
+        <p class="pitch">中国象棋、国际象棋、五子棋、围棋。网页直接开局并分析，桌面版接入你选的棋力引擎。</p>
+        <div class="hero-actions">
+          <a class="button primary" href="./play/">打开棋馆 <span aria-hidden="true">→</span></a>
+          <a class="button secondary" href="#engines">查看引擎</a>
+        </div>
+      </div>
+
+      <figure class="showcase" aria-label="CEL 网页实际界面">
+        <div class="preview-frame">
+          <div class="preview-bar">
+            <span class="preview-status"><span aria-hidden="true"></span>软件实拍</span>
+            <div class="game-tabs" role="tablist" aria-label="切换棋种预览" hidden>
+              <button type="button" id="tab-chess" role="tab" aria-selected="true" aria-controls="app-preview" data-game="chess">国际象棋</button>
+              <button type="button" id="tab-xiangqi" role="tab" aria-selected="false" aria-controls="app-preview" tabindex="-1" data-game="xiangqi">中国象棋</button>
+              <button type="button" id="tab-gomoku" role="tab" aria-selected="false" aria-controls="app-preview" tabindex="-1" data-game="gomoku">五子棋</button>
+              <button type="button" id="tab-go" role="tab" aria-selected="false" aria-controls="app-preview" tabindex="-1" data-game="go">围棋</button>
+            </div>
+          </div>
+          <div id="app-preview" class="preview-image">
+            <a id="preview-link" href="./play/?game=chess" aria-label="打开国际象棋">
+              <img id="preview-shot" src="./images/launch/chess.webp" width="1280" height="860" alt="CEL 国际象棋网页实拍，右侧为 Stockfish 的候选走法与搜索深度" fetchpriority="high">
+            </a>
+          </div>
+        </div>
+        <figcaption>
+          <span id="preview-engine" aria-live="polite">国际象棋 <span aria-hidden="true">/</span> Stockfish 网页分析</span>
+          <a id="preview-cta" href="./play/?game=chess">打开国际象棋 <span aria-hidden="true">↗</span></a>
+        </figcaption>
+      </figure>
     </section>
-    <figure class="preview">
-      <img src="./images/paper-xiangqi.webp" width="833" height="920" alt="中国象棋开局棋盘" fetchpriority="high">
-    </figure>
+
+    <section class="engines" id="engines" aria-labelledby="engine-title">
+      <div class="wrap">
+        <div class="section-heading">
+          <h2 id="engine-title">引擎接入</h2>
+          <p>网页版开箱即用。原生引擎在桌面版配置。</p>
+        </div>
+        <table class="matrix">
+          <caption class="sr-only">CEL 四个棋种的网页能力与桌面引擎</caption>
+          <thead>
+            <tr><th scope="col">棋种</th><th scope="col">网页分析</th><th scope="col">桌面引擎</th><th scope="col"><span class="sr-only">试玩</span></th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><span class="game-icon red" aria-hidden="true">車</span>中国象棋</th><td>内置搜索 <span>候选走法与变化线</span></td><td>Pikafish</td><td><a href="./play/?game=xiangqi" aria-label="试玩中国象棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon" aria-hidden="true">♞</span>国际象棋</th><td>Stockfish.js <span>候选走法与局面评估</span></td><td>Stockfish</td><td><a href="./play/?game=chess" aria-label="试玩国际象棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 21 21" fill="none"><path d="M4 1v19m6.5-19v19M17 1v19M1 4h19M1 10.5h19M1 17h19" stroke="currentColor" opacity=".45"/><circle cx="10.5" cy="10.5" r="4" fill="currentColor"/></svg></span>五子棋</th><td>内置搜索 <span>候选点与启发分</span></td><td>Rapfi</td><td><a href="./play/?game=gomoku" aria-label="试玩五子棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 21 21" fill="none"><circle cx="7.2" cy="7.2" r="4.6" fill="currentColor"/><circle cx="13.8" cy="13.8" r="4.2" stroke="currentColor"/></svg></span>围棋</th><td>内置分析 <span>候选点与启发分</span></td><td>KataGo</td><td><a href="./play/?game=go" aria-label="试玩围棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="desktop wrap" id="desktop" aria-labelledby="desktop-title">
+      <div class="desktop-panel">
+        <div>
+          <h2 id="desktop-title">在桌面接入引擎。</h2>
+          <p>从源码运行新版 CEL，再按棋种配置引擎。现有 Windows 安装包是历史版本，不包含全部新版功能。</p>
+        </div>
+        <div class="desktop-actions">
+          <a class="button on-dark" href="https://github.com/Qiuizi/CEL/blob/main/docs/engine-setup.md">引擎配置指南 <span aria-hidden="true">↗</span></a>
+          <a class="old-release" href="https://github.com/Qiuizi/CEL/releases/latest">Windows 历史版本 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="wrap footer">
+    <span><strong>CEL</strong> · Chess Engine Lab</span>
+    <a href="https://github.com/Qiuizi/CEL">查看源码</a>
+  </footer>
 </body>
 </html>
