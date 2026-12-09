@@ -4,6 +4,12 @@
     <div 
       class="board-stage" 
       ref="stageRef"
+      tabindex="0"
+      role="group"
+      aria-label="象棋棋盘，方向键移动焦点，回车或空格选子和落子"
+      @click="onBoardClick"
+      @keydown="onBoardKey"
+      @blur="keyboardActive = false"
       :style="{
         width: stageWidth + 'px',
         height: stageHeight + 'px',
@@ -11,46 +17,29 @@
     >
       <!-- 1. 底层棋盘网格 SVG：绘制木纹底板、边框、横竖线、九宫、十字星位、楚河汉界 -->
       <svg 
-        class="board-grid-svg" 
+        class="board-grid-svg" ref="gridRef" v-memo="[stageWidth, surfaceId]"
         :viewBox="`0 0 ${stageWidth} ${stageHeight}`"
         :width="stageWidth"
         :height="stageHeight"
       >
         <defs>
           <!-- 棋盘整体暖质实木底纹渐变 -->
-          <radialGradient id="boardSurfaceGrad" cx="50%" cy="50%" r="72%">
-            <stop offset="0%" stop-color="#f5dfbb" />
-            <stop offset="55%" stop-color="#e7be88" />
-            <stop offset="100%" stop-color="#c6955d" />
+          <radialGradient :id="surfaceId" cx="50%" cy="50%" r="72%">
+            <stop offset="0%" stop-color="#f7e9cc" />
+            <stop offset="55%" stop-color="#e5c69c" />
+            <stop offset="100%" stop-color="#cfa776" />
           </radialGradient>
-
-          <!-- 棋盘实木边框倒角渐变 -->
-          <linearGradient id="boardBorderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#60371a" />
-            <stop offset="50%" stop-color="#3d200e" />
-            <stop offset="100%" stop-color="#241106" />
-          </linearGradient>
-
-          <!-- 棋盘内阴影滤镜 -->
-          <filter id="boardInnerShadow" x="-5%" y="-5%" width="110%" height="110%">
-            <feOffset dx="0" dy="2" />
-            <feGaussianBlur stdDeviation="3.5" result="offset-blur" />
-            <feComposite operator="out" in="SourceGraphic" in2="offset-blur" result="inverse" />
-            <feFlood flood-color="#200e04" flood-opacity="0.5" result="color" />
-            <feComposite operator="in" in="color" in2="inverse" result="shadow" />
-            <feComposite operator="over" in="shadow" in2="SourceGraphic" />
-          </filter>
 
           <!-- AI 推荐走法金色箭头标 -->
           <marker 
-            id="aiArrowHead" 
+            :id="arrowId"
             markerWidth="8" 
             markerHeight="8" 
             refX="6" 
             refY="4" 
             orient="auto"
           >
-            <path d="M 1 1 L 7 4 L 1 7 z" fill="#ffb700" />
+            <path d="M 1 1 L 7 4 L 1 7 z" fill="#187853" />
           </marker>
         </defs>
 
@@ -60,9 +49,8 @@
           :y="padY - cellH * 0.62" 
           :width="gridWidth + cellW * 1.24" 
           :height="gridHeight + cellH * 1.24" 
-          fill="url(#boardSurfaceGrad)" 
+          :fill="`url(#${surfaceId})`"
           rx="10"
-          filter="url(#boardInnerShadow)"
         />
 
         <!-- 外围装饰双线（外粗内细） -->
@@ -72,7 +60,7 @@
           :width="gridWidth + 16" 
           :height="gridHeight + 16" 
           fill="none" 
-          stroke="#5c381c" 
+          stroke="#604832"
           stroke-width="2.2" 
           rx="4"
         />
@@ -84,12 +72,12 @@
           :width="gridWidth" 
           :height="gridHeight" 
           fill="none" 
-          stroke="#5c381c" 
+          stroke="#604832"
           stroke-width="1.8" 
         />
 
         <!-- 10 条横线 (ranks 0..9) -->
-        <g stroke="#5c381c" stroke-width="1.2">
+        <g stroke="#604832" stroke-width="1.2">
           <line 
             v-for="r in 10" 
             :key="'hl_' + r"
@@ -101,7 +89,7 @@
         </g>
 
         <!-- 9 条竖线 (files 0..8) -->
-        <g stroke="#5c381c" stroke-width="1.2">
+        <g stroke="#604832" stroke-width="1.2">
           <!-- 左右两边最外竖线贯通整个棋盘 -->
           <line :x1="padX" :y1="padY" :x2="padX" :y2="padY + gridHeight" />
           <line :x1="padX + gridWidth" :y1="padY" :x2="padX + gridWidth" :y2="padY + gridHeight" />
@@ -126,7 +114,7 @@
         </g>
 
         <!-- 九宫斜线（上九宫与下九宫） -->
-        <g stroke="#5c381c" stroke-width="1.2">
+        <g stroke="#604832" stroke-width="1.2">
           <!-- 上九宫 (视觉 rank 0..2, files 3..5) -->
           <line :x1="padX + 3 * cellW" :y1="padY" :x2="padX + 5 * cellW" :y2="padY + 2 * cellH" />
           <line :x1="padX + 5 * cellW" :y1="padY" :x2="padX + 3 * cellW" :y2="padY + 2 * cellH" />
@@ -137,14 +125,14 @@
         </g>
 
         <!-- 十字星位花点 (物理固定位置) -->
-        <g stroke="#5c381c" stroke-width="1.2" fill="none">
+        <g stroke="#604832" stroke-width="1.2" fill="none">
           <template v-for="(star, idx) in starPositions" :key="'star_' + idx">
             <path :d="renderStarMark(star.f, star.r)" />
           </template>
         </g>
 
         <!-- 楚河 漢界 书法大字 -->
-        <g class="river-calligraphy" fill="#694022" font-family="'Kaiti', 'STKaiti', 'KaiTi_GB2312', serif" font-weight="bold">
+        <g class="river-calligraphy" fill="#704d2b" font-family="'Kaiti', 'STKaiti', 'KaiTi_GB2312', serif" font-weight="bold">
           <text 
             :x="padX + 2 * cellW" 
             :y="padY + 4.5 * cellH + riverFontOffset" 
@@ -215,32 +203,17 @@
           :y1="aiArrowCoord.from.y" 
           :x2="aiArrowCoord.to.x" 
           :y2="aiArrowCoord.to.y" 
-          stroke="#ffb700" 
+          stroke="#187853"
           stroke-width="4.5" 
           stroke-linecap="round"
-          marker-end="url(#aiArrowHead)"
+          :marker-end="`url(#${arrowId})`"
           stroke-opacity="0.88"
-          filter="drop-shadow(0 2px 4px rgba(0,0,0,0.6))"
         />
       </svg>
 
-      <!-- 5. 全盘交叉点点击交互层 (Intersections Layer) -->
-      <div class="intersections-layer">
-        <template v-for="r in 10" :key="'inter_r_' + r">
-          <template v-for="f in 9" :key="'inter_' + f + '_' + r">
-            <div 
-              class="intersection-hitbox"
-              :style="{
-                left: getCoord(f - 1, r - 1).x + 'px',
-                top: getCoord(f - 1, r - 1).y + 'px',
-                width: cellW + 'px',
-                height: cellH + 'px',
-              }"
-              @click="onIntersectionClick(f - 1, r - 1)"
-            />
-          </template>
-        </template>
-      </div>
+      <!-- One delegated pointer target, not 90 nodes and handlers. -->
+      <div v-if="keyboardActive" class="keyboard-cursor" :style="positionStyle(keyboardPos)" aria-hidden="true" />
+      <span class="sr-only" aria-live="polite">{{ keyboardActive ? keyboardLabel : '' }}</span>
 
       <!-- 6. 合法走法落点提示层 (Move Hints Layer) -->
       <div class="move-hint-layer">
@@ -255,7 +228,6 @@
               width: targetDotSize + 'px',
               height: targetDotSize + 'px',
             }"
-            @click.stop="onIntersectionClick(target.file, target.rank)"
           />
           <!-- 目标有敌方棋子：红色吃子准星圈 -->
           <div 
@@ -267,30 +239,24 @@
               width: (pieceSize + 6) + 'px',
               height: (pieceSize + 6) + 'px',
             }"
-            @click.stop="onIntersectionClick(target.file, target.rank)"
           />
         </template>
       </div>
 
       <!-- 7. 棋子渲染层 (Piece Layer) -->
       <div class="piece-layer">
-        <template v-for="pieceItem in piecesList" :key="pieceItem.key">
-          <div 
-            class="piece-anchor"
-            :style="{
-              left: pieceItem.x + 'px',
-              top: pieceItem.y + 'px',
-              width: pieceSize + 'px',
-              height: pieceSize + 'px',
-            }"
-            @click.stop="onIntersectionClick(pieceItem.file, pieceItem.rank)"
-          >
-            <ChessPiece 
-              :piece="pieceItem.piece"
-              :is-selected="selectedPos?.file === pieceItem.file && selectedPos?.rank === pieceItem.rank"
-            />
-          </div>
-        </template>
+        <div
+          v-for="item in piecesList"
+          :key="item.piece.id"
+          class="piece-anchor"
+          :class="{ moving: lastMove?.piece.id === item.piece.id }"
+          :style="{
+            '--piece-x': item.x + 'px', '--piece-y': item.y + 'px',
+            width: pieceSize + 'px', height: pieceSize + 'px',
+          }"
+        >
+          <ChessPiece :piece="item.piece" :is-selected="selectedPos?.file === item.file && selectedPos?.rank === item.rank" />
+        </div>
       </div>
 
     </div>
@@ -298,9 +264,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, useId } from 'vue';
 import type { BoardGrid, Move, Position } from '../../core/chess/types';
 import ChessPiece from './ChessPiece.vue';
+import { boardPoint, boardPosition } from '../../core/chess/boardGeometry';
 
 const props = defineProps<{
   grid: BoardGrid;
@@ -319,6 +286,18 @@ const emit = defineEmits<{
 
 // DOM Refs
 const shellRef = ref<HTMLElement | null>(null);
+const stageRef = ref<HTMLElement | null>(null);
+const gridRef = ref<SVGSVGElement | null>(null);
+const boardId = useId();
+const surfaceId = `${boardId}-surface`;
+const arrowId = `${boardId}-arrow`;
+const keyboardActive = ref(false);
+const keyboardPos = ref<Position>({ file: 4, rank: 0 });
+const keyboardLabel = computed(() => {
+  const { file, rank } = keyboardPos.value;
+  const piece = props.grid[rank]?.[file];
+  return `${String.fromCharCode(97 + file)}${rank}${piece ? (piece.color === 'red' ? ' 红方棋子' : ' 黑方棋子') : ' 空位'}`;
+});
 
 // 响应式物理尺寸 (px)
 // 默认初始尺寸，在挂载时由 ResizeObserver 动态计算
@@ -329,7 +308,7 @@ const stageWidth = ref(540);
 // 纵向 9 个间隔，外边距上下各 0.80 格 => 高度总计 10.6 个步长
 // 高宽比 = 10.6 / 9.6 ≈ 1.1041667
 const STAGE_ASPECT_RATIO = 10.6 / 9.6;
-const stageHeight = computed(() => Math.round(stageWidth.value * STAGE_ASPECT_RATIO));
+const stageHeight = computed(() => stageWidth.value * STAGE_ASPECT_RATIO);
 
 // 步长与边距计算
 const cellStep = computed(() => stageWidth.value / 9.6);
@@ -350,19 +329,47 @@ const riverFontOffset = computed(() => Math.round(riverFontSize.value * 0.35));
 
 // 核心中国象棋坐标映射函数
 // 将逻辑坐标 (file, rank) [file: 0..8, rank: 0..9] 严格映射为 stage 内部像素中心点
-function getCoord(file: number, rank: number): { x: number; y: number } {
-  // 默认非翻转视角（红方在底，黑方在顶）：
-  // rank 0 为红方底线，对应视觉最下方 (visualRank = 9)
-  // rank 9 为黑方底线，对应视觉最上方 (visualRank = 0)
-  // 翻转视角（黑方在底，红方在顶）：
-  // rank 0 为红方底线，对应视觉最上方 (visualRank = 0)
-  // rank 9 为黑方底线，对应视觉最下方 (visualRank = 9)
-  const visualFile = props.flipped ? (8 - file) : file;
-  const visualRank = props.flipped ? rank : (9 - rank);
+function getCoord(file: number, rank: number) {
+  return boardPoint(file, rank, cellStep.value, props.flipped);
+}
 
-  const x = Math.round(padX.value + visualFile * cellW.value);
-  const y = Math.round(padY.value + visualRank * cellH.value);
-  return { x, y };
+function positionStyle(pos: Position) {
+  const { x, y } = getCoord(pos.file, pos.rank);
+  return { left: `${x}px`, top: `${y}px`, width: `${cellStep.value * .93}px`, height: `${cellStep.value * .93}px` };
+}
+
+function onBoardClick(event: MouseEvent) {
+  const rect = gridRef.value?.getBoundingClientRect();
+  if (!rect?.width || !rect.height) return;
+  const x = (event.clientX - rect.left) * stageWidth.value / rect.width;
+  const y = (event.clientY - rect.top) * stageHeight.value / rect.height;
+  const pos = boardPosition(x, y, cellStep.value, props.flipped);
+  if (!pos) return;
+  keyboardActive.value = false;
+  keyboardPos.value = pos;
+  stageRef.value?.focus({ preventScroll: true });
+  onIntersectionClick(pos.file, pos.rank);
+}
+
+function onBoardKey(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const offsets: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
+  };
+  const next = offsets[event.key];
+  if (!next && event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  keyboardActive.value = true;
+  const { file, rank } = keyboardPos.value;
+  if (!next) {
+    if (!event.repeat) onIntersectionClick(file, rank);
+    return;
+  }
+  const direction = props.flipped ? -1 : 1;
+  keyboardPos.value = {
+    file: Math.max(0, Math.min(8, file + next[0] * direction)),
+    rank: Math.max(0, Math.min(9, rank + next[1] * direction)),
+  };
 }
 
 // 扁平化棋子列表（只渲染盘上实际存在的棋子，中心对齐）
@@ -374,7 +381,6 @@ const piecesList = computed(() => {
       if (piece) {
         const coord = getCoord(file, rank);
         list.push({
-          key: `${piece.id}_${file}_${rank}`,
           file,
           rank,
           piece,
@@ -560,13 +566,13 @@ onUnmounted(() => {
 /* 2. 内层 board-stage：核心舞台，绝对定位基准容器，带精美胡桃木外框与深色阴影 */
 .board-stage {
   position: relative;
-  border-radius: 12px;
+  container-type: inline-size;
+  border-radius: 3px;
   box-shadow: 
-    0 16px 40px rgba(0, 0, 0, 0.7),
-    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 9px 26px #76562e40,
     inset 0 1px 1px rgba(255, 255, 255, 0.18);
-  border: 7px solid #3c1e0a;
-  background: #3c1e0a;
+  border: 5px solid #a67b49;
+  background: #a67b49;
   box-sizing: content-box;
   overflow: hidden;
 }
@@ -603,7 +609,7 @@ onUnmounted(() => {
 }
 
 .to-box {
-  border: 2.5px solid #ff9900;
+  border: 2.5px solid #347e5e;
   background: rgba(255, 153, 0, 0.14);
   box-shadow: 0 0 8px rgba(255, 153, 0, 0.4);
 }
@@ -617,7 +623,7 @@ onUnmounted(() => {
   background: rgba(255, 0, 0, 0.22);
   pointer-events: none;
   z-index: 6;
-  animation: pulseCheck 1s infinite alternate ease-in-out;
+  animation: pulseCheck .46s 2 alternate ease-in-out;
 }
 
 /* 6. AI 推荐箭头 SVG 层 */
@@ -629,24 +635,6 @@ onUnmounted(() => {
   height: 100%;
   pointer-events: none;
   z-index: 8;
-}
-
-/* 7. 交叉点交互点击层 (Hitbox Layer) */
-.intersections-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 9;
-}
-
-.intersection-hitbox {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  pointer-events: auto;
-  cursor: pointer;
 }
 
 /* 8. 合法走法落点提示层 (Move Hints) */
@@ -664,11 +652,8 @@ onUnmounted(() => {
   position: absolute;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: #d4af37;
-  box-shadow: 0 0 6px rgba(212, 175, 55, 0.8), 0 0 2px #000;
-  cursor: pointer;
-  pointer-events: auto;
-  animation: pulseTarget 1.2s infinite ease-in-out;
+  background: #268261;
+  animation: pulseTarget .22s ease-out both;
 }
 
 .target-capture-ring {
@@ -676,10 +661,7 @@ onUnmounted(() => {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   border: 3px dashed #ff3b30;
-  box-shadow: 0 0 8px rgba(255, 59, 48, 0.5);
-  cursor: pointer;
-  pointer-events: auto;
-  animation: rotateRing 5s infinite linear;
+  animation: pulseTarget .24s ease-out both;
 }
 
 /* 9. 棋子层 (Piece Layer) */
@@ -695,44 +677,42 @@ onUnmounted(() => {
 
 .piece-anchor {
   position: absolute;
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  left: 0;
+  top: 0;
+  transform: translate3d(var(--piece-x), var(--piece-y), 0) translate(-50%, -50%);
+  display: grid;
+  place-items: center;
   pointer-events: auto;
   cursor: pointer;
 }
+.piece-anchor.moving {
+  z-index: 1;
+  transition: transform 155ms cubic-bezier(.2,.8,.25,1);
+}
+.board-stage:focus-visible { outline: 2px solid #79d9b8; outline-offset: 3px; }
+.keyboard-cursor {
+  position: absolute;
+  z-index: 16;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border: 2px solid #17664e;
+  border-radius: 7px;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* 动画特效 */
 @keyframes pulseTarget {
-  0%, 100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0.75;
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.3);
-    opacity: 1;
-  }
+  from { transform: translate(-50%, -50%) scale(.65); opacity: .25; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
-
 @keyframes pulseCheck {
-  0% {
-    transform: translate(-50%, -50%) scale(0.95);
-    opacity: 0.6;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1.08);
-    opacity: 1;
-    box-shadow: 0 0 16px rgba(255, 34, 34, 0.7);
-  }
+  from { transform: translate(-50%, -50%) scale(.95); opacity: .65; }
+  to { transform: translate(-50%, -50%) scale(1.10); opacity: 1; }
 }
-
-@keyframes rotateRing {
-  from {
-    transform: translate(-50%, -50%) rotate(0deg);
-  }
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
+@media (prefers-reduced-motion: reduce) {
+  .piece-anchor, .target-empty-dot, .target-capture-ring, .check-alert-ring {
+    animation: none;
+    transition: none;
   }
 }
 </style>

@@ -1,36 +1,25 @@
 # Xiangqi Studio
 
-A local Chinese chess analysis workstation powered by the Pikafish engine.
+象棋研究室 · 宣纸棋馆。支持中国象棋、国际象棋、五子棋和围棋。网页试玩无需账号。
 
-Xiangqi Studio 是一个基于 Pikafish 引擎的本地中国象棋分析工作站。
+**[项目官网](https://qiuizi.github.io/XiangqiStudio/) · [打开棋馆](https://qiuizi.github.io/XiangqiStudio/play/) · [GitHub Releases](https://github.com/Qiuizi/XiangqiStudio/releases)**
 
-**Current version: v1.0.0 — First stable release**
+| 棋种 | 网页 | 桌面扩展 |
+| --- | --- | --- |
+| 中国象棋 | 同屏对弈、复盘、残局研究 | Pikafish 人机与 MultiPV 分析 |
+| 国际象棋 | 同屏双人、PGN 导出 | 可连接本地 Stockfish |
+| 五子棋 | 15 路自由规则、同屏、本地入门人机 | 同网页 |
+| 围棋 | 9 / 13 / 19 路、同屏、本地入门人机、死子复核与计分 | 同网页 |
 
-## Features
+![宣纸棋馆：中国象棋的网页实跑画面](docs/images/paper-xiangqi.webp)
 
-- Human vs. AI play
-- Deep local engine analysis
-- MultiPV candidate-line analysis
-- Endgame study
-- Game replay and move-by-move study
-- Variation tree for exploring alternate lines
-- FEN import and export
-- Local Pikafish engine and configurable engine options
-
-## Screenshot
-
-Real application screenshots will be displayed here when available. Place only genuine screenshots in [`docs/images/`](docs/images/).
-
-<!-- Uncomment each image after adding the corresponding real screenshot:
-![Home screen](docs/images/home.png)
-![Engine analysis](docs/images/analysis.png)
-![Endgame study](docs/images/study.png)
-![Xiangqi Studio demo](docs/images/demo.gif)
--->
+五子棋、围棋人机不需要联网或 API Key。详见[四棋种说明](docs/paper-four-games.md)。
 
 ## Installation
 
-### Windows x64
+### Windows x64：当前发行版 v1.0.0
+
+现有安装包对应旧版，不包含宣纸棋馆四棋种更新。要体验新版，请用网页或从源码运行。
 
 1. Download the [Xiangqi Studio v1.0.0 Windows x64 installer](https://github.com/Qiuizi/XiangqiStudio/releases/download/v1.0.0/xiangqistudio_1.0.0_x64-setup.exe) from GitHub Releases.
 2. Run the installer and follow the setup steps.
@@ -56,7 +45,9 @@ Requirements: Node.js 24, pnpm 11, and the Rust toolchain and platform dependenc
 ```bash
 git clone https://github.com/Qiuizi/XiangqiStudio.git
 cd XiangqiStudio
-pnpm install
+pnpm install --frozen-lockfile
+pnpm dev
+# Full test suite (Windows is required for Pikafish process tests)
 pnpm test
 pnpm build
 ```
@@ -67,6 +58,11 @@ To run the desktop application in development mode or build a desktop release:
 pnpm tauri dev
 pnpm tauri build
 ```
+
+## 官网发布
+
+Pages 使用 `main` 分支的 `/docs`。官网入口为 `docs/index.html`，棋馆为从同一源码构建的 `docs/play/`。
+更新游戏前端后，执行 `pnpm build && pnpm exec vite build --base=./ --outDir docs/play --emptyOutDir`，将新版 `docs/play/` 随源码提交。此配置只影响 Pages 的网页产物，不改变桌面构建。
 
 ## License
 

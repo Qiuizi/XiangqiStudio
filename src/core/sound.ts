@@ -1,20 +1,18 @@
+const NAMES = new Set(['begin', 'check', 'eat', 'end', 'engine', 'move', 'pick', 'undo']);
+const MUTE_KEY = 'xiangqistudio.sound.muted';
+
 class SoundManager {
-  private sounds: Map<string, HTMLAudioElement> = new Map();
-  private enabled: boolean = true;
+  private sounds = new Map<string, HTMLAudioElement>();
+  private enabled = true;
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      const soundFiles = ['begin', 'check', 'eat', 'end', 'engine', 'move', 'pick', 'undo'];
-      for (const name of soundFiles) {
-        const audio = new Audio(`/sound/${name}.wav`);
-        audio.preload = 'auto';
-        this.sounds.set(name, audio);
-      }
-    }
+    try { this.enabled = globalThis.localStorage?.getItem(MUTE_KEY) !== '1'; } catch {}
   }
 
   public setEnabled(enabled: boolean) {
     this.enabled = enabled;
+    if (!enabled) for (const audio of this.sounds.values()) audio.pause();
+    try { globalThis.localStorage?.setItem(MUTE_KEY, enabled ? '0' : '1'); } catch {}
   }
 
   public isEnabled(): boolean {
@@ -22,13 +20,17 @@ class SoundManager {
   }
 
   public play(name: string) {
-    if (!this.enabled) return;
-    const audio = this.sounds.get(name);
-    if (audio) {
-      try {
-        audio.currentTime = 0;
-        audio.play().catch(() => {});
-      } catch {}
+    if (!this.enabled || !NAMES.has(name) || typeof Audio === 'undefined') return;
+    try {
+      let audio = this.sounds.get(name);
+      if (!audio) {
+        audio = new Audio(`${import.meta.env.BASE_URL}sound/${name}.mp3`);
+        this.sounds.set(name, audio);
+      }
+      if (audio.currentTime > 0) audio.currentTime = 0;
+      void audio.play().catch(() => {});
+    } catch {
+      // A missing audio device or denied autoplay must not interrupt a move.
     }
   }
 }

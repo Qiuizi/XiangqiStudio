@@ -5,8 +5,8 @@
   font-weight: 400;
 
   color-scheme: dark;
-  color: #eed6b3;
-  background-color: #150904;
+  color: #f3ebd7;
+  background-color: #111d19;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -20,7 +20,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 42%, #221209 0%, #170b05 55%, #0e0502 100%);
+  background: radial-gradient(circle at 50% 42%, #1b2b25 0%, #101b18 55%, #0c1412 100%);
 }
 
 #app {
@@ -37,19 +37,35 @@ html, body {
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(18, 9, 5, 0.6);
+  background: rgba(13, 24, 20, 0.6);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #4a2c16;
+  background: #3b5649;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #6e3e1b;
+  background: #587968;
 }
 
 button {
   font-family: inherit;
-  outline: none;
+}
+
+button:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #a9cfba;
+  outline-offset: 3px;
+}
+
+/* 宣纸棋馆 · shared tokens. Existing auxiliary analysis views retain their dark surfaces. */
+:root {
+  --paper: #f5eee0;
+  --paper-ink: #2c2119;
+  --paper-muted: #6c5a49;
+  --paper-line: #cdbda4;
+  --paper-wash: #eee2cc;
+  --paper-accent: #97362c;
+  --paper-wood: #eac58b;
+  --paper-serif: "Noto Serif CJK SC", "Songti SC", SimSun, serif;
 }

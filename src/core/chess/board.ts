@@ -2,9 +2,8 @@ import type { BoardGrid, Move, PieceColor, Position } from './types';
 import { boardToFen, fenToBoard, INITIAL_FEN, moveToUci } from './fen';
 import {
   getLegalMovesForPosition,
-  isCheckmate,
+  hasLegalMove,
   isKingInCheck,
-  isStalemate,
 } from './rules';
 import { moveToChineseNotation } from './notation';
 
@@ -48,13 +47,10 @@ export class XiangqiBoard {
   }
 
   public isGameOver(): { isOver: boolean; winner?: PieceColor | 'draw'; reason?: string } {
-    if (isCheckmate(this.grid, this.activeColor)) {
+    if (!hasLegalMove(this.grid, this.activeColor)) {
       const winner: PieceColor = this.activeColor === 'red' ? 'black' : 'red';
-      return { isOver: true, winner, reason: '绝杀 (Checkmate)' };
-    }
-    if (isStalemate(this.grid, this.activeColor)) {
-      const winner: PieceColor = this.activeColor === 'red' ? 'black' : 'red';
-      return { isOver: true, winner, reason: '困毙 (Stalemate)' };
+      const reason = this.isInCheck() ? '绝杀 (Checkmate)' : '困毙 (Stalemate)';
+      return { isOver: true, winner, reason };
     }
     if (this.halfMove >= 120) {
       return { isOver: true, winner: 'draw', reason: '六十回合自然限着和棋' };

@@ -318,8 +318,8 @@ function handleResign() {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: rgba(28, 15, 9, 0.82);
-  border: 1px solid #4a2d18;
+  background: rgba(19, 35, 28, 0.82);
+  border: 1px solid #30443b;
   border-radius: 12px;
   padding: 12px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
@@ -331,15 +331,15 @@ function handleResign() {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: rgba(42, 24, 15, 0.6);
+  background: rgba(25, 45, 37, 0.6);
   border: 1px solid #452916;
   position: relative;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .player-card.is-active-turn {
-  border-color: #d4af37;
-  background: rgba(70, 40, 24, 0.9);
+  border-color: #a9cfba;
+  background: rgba(40, 63, 51, 0.9);
   box-shadow: 0 0 14px rgba(212, 175, 55, 0.3), inset 0 0 8px rgba(212, 175, 55, 0.1);
 }
 
@@ -354,7 +354,7 @@ function handleResign() {
   font-size: 20px;
   font-weight: bold;
   flex-shrink: 0;
-  border: 1.5px solid #d4af37;
+  border: 1.5px solid #a9cfba;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 
@@ -384,7 +384,7 @@ function handleResign() {
 .player-name {
   font-size: 13px;
   font-weight: 600;
-  color: #eed6b3;
+  color: #f3ebd7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -436,14 +436,14 @@ function handleResign() {
 }
 
 .motto-text {
-  color: #9c7b5c;
+  color: #a1b5a9;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ai-thinking-text {
-  color: #ffd700;
+  color: #eccb81;
   font-weight: 500;
   animation: pulseText 1.5s infinite;
 }
@@ -459,20 +459,20 @@ function handleResign() {
 .divider-line {
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #4a2c16, transparent);
+  background: linear-gradient(90deg, transparent, #3b5649, transparent);
 }
 
 .versus-badge {
   font-size: 10px;
-  color: #9c7b5c;
+  color: #a1b5a9;
   font-family: 'Kaiti', serif;
   letter-spacing: 2px;
 }
 
 /* 2. 盘况信息卡 */
 .match-status-card {
-  background: rgba(24, 13, 7, 0.82);
-  border: 1px solid #4a2d18;
+  background: rgba(16, 29, 24, 0.82);
+  border: 1px solid #30443b;
   border-radius: 10px;
   padding: 10px 14px;
   display: flex;
@@ -485,13 +485,13 @@ function handleResign() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #3d2313;
+  border-bottom: 1px solid #22382f;
   padding-bottom: 6px;
 }
 
 .status-header-title {
   font-size: 11px;
-  color: #8c6f54;
+  color: #9fb2a6;
   font-weight: 600;
 }
 
@@ -510,7 +510,7 @@ function handleResign() {
 
 .badge-battle {
   background: rgba(180, 120, 30, 0.25);
-  color: #ffd700;
+  color: #eccb81;
   border: 1px solid #b8860b;
 }
 
@@ -524,7 +524,7 @@ function handleResign() {
 .badge-win {
   background: rgba(212, 175, 55, 0.3);
   color: #fff2b2;
-  border: 1px solid #d4af37;
+  border: 1px solid #a9cfba;
 }
 
 .status-grid {
@@ -541,12 +541,12 @@ function handleResign() {
 
 .item-label {
   font-size: 10px;
-  color: #8c6f54;
+  color: #9fb2a6;
 }
 
 .item-value {
   font-size: 12px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-weight: 500;
 }
 
@@ -583,15 +583,15 @@ function handleResign() {
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid #4a2c16;
-  background: linear-gradient(180deg, #3d2212 0%, #29150a 100%);
-  color: #eed6b3;
+  border: 1px solid #3b5649;
+  background: linear-gradient(180deg, #243830 0%, #29150a 100%);
+  color: #f3ebd7;
   transition: all 0.2s ease;
 }
 
 .sub-action-btn:hover:not(:disabled) {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
   transform: translateY(-1px);
 }
 
@@ -602,8 +602,8 @@ function handleResign() {
 
 .hint-btn.hint-active {
   background: rgba(212, 175, 55, 0.2);
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
   box-shadow: 0 0 8px rgba(212, 175, 55, 0.3);
 }
 
@@ -619,7 +619,7 @@ function handleResign() {
   gap: 8px;
   padding: 10px;
   border-radius: 8px;
-  border: 1px solid #d4af37;
+  border: 1px solid #a9cfba;
   background: linear-gradient(180deg, #a62424 0%, #691111 100%);
   color: #fff4d6;
   font-size: 13px;
@@ -650,18 +650,18 @@ function handleResign() {
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   transition: all 0.2s ease;
 }
 
 .restart-btn {
   background: #361f10;
-  color: #eed6b3;
+  color: #f3ebd7;
 }
 
 .restart-btn:hover {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
 }
 
 .resign-btn {
@@ -693,8 +693,8 @@ function handleResign() {
 
 .modal-card {
   width: 360px;
-  background: #24140b;
-  border: 1px solid #5a341a;
+  background: #172721;
+  border: 1px solid #354d40;
   border-radius: 12px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
   overflow: hidden;
@@ -702,16 +702,16 @@ function handleResign() {
 
 .modal-header {
   padding: 12px 16px;
-  border-bottom: 1px solid #422512;
-  background: #1c0e07;
-  color: #eed6b3;
+  border-bottom: 1px solid #283e34;
+  background: #162720;
+  color: #f3ebd7;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .modal-icon {
-  color: #ffd700;
+  color: #eccb81;
 }
 
 .modal-header h3 {
@@ -735,7 +735,7 @@ function handleResign() {
 
 .setting-group label {
   font-size: 11px;
-  color: #a88d74;
+  color: #aebcb0;
 }
 
 .select-row {
@@ -748,16 +748,16 @@ function handleResign() {
   padding: 7px;
   font-size: 11px;
   border-radius: 6px;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   background: #190c06;
-  color: #eed6b3;
+  color: #f3ebd7;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .option-chip.selected {
-  border-color: #d4af37;
-  background: #4a2810;
+  border-color: #a9cfba;
+  background: #254438;
   color: #fff4d6;
   font-weight: bold;
 }
@@ -774,8 +774,8 @@ function handleResign() {
 
 .modal-footer {
   padding: 10px 16px;
-  border-top: 1px solid #422512;
-  background: #1c0e07;
+  border-top: 1px solid #283e34;
+  background: #162720;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -784,9 +784,9 @@ function handleResign() {
 .modal-cancel-btn {
   padding: 6px 14px;
   border-radius: 6px;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   background: transparent;
-  color: #a88d74;
+  color: #aebcb0;
   cursor: pointer;
   font-size: 12px;
 }
@@ -794,7 +794,7 @@ function handleResign() {
 .modal-confirm-btn {
   padding: 6px 16px;
   border-radius: 6px;
-  border: 1px solid #d4af37;
+  border: 1px solid #a9cfba;
   background: linear-gradient(180deg, #b02424 0%, #751414 100%);
   color: #fff4d6;
   font-weight: bold;
@@ -869,7 +869,7 @@ function handleResign() {
 }
 
 .error-btn.retry-btn {
-  background: #d4af37;
+  background: #a9cfba;
   color: #1a0f07;
 }
 
@@ -893,4 +893,17 @@ function handleResign() {
   border-color: rgba(211, 47, 47, 0.5);
 }
 
+
+/* 宣纸棋馆：保留控制与模态框，减轻棋局旁的卡片装饰。 */
+.players-section,.match-status-card{background:transparent;border:0;border-bottom:1px solid var(--paper-line);border-radius:0;box-shadow:none;padding:5px 0 11px}
+.player-card,.player-card.is-active-turn{background:none;border:1px solid var(--paper-line);border-radius:3px;box-shadow:none}
+.player-card.is-active-turn{background:var(--paper-wash);border-color:#ac8b64}
+.player-name,.item-value{color:var(--paper-ink)}
+.motto-text,.versus-badge,.item-label,.status-header-title{color:var(--paper-muted)}
+.versus-divider{display:none}.status-header{border-color:var(--paper-line)}
+.status-badge.badge-ready{color:#285847}.status-badge.badge-battle{color:#744c16}.status-badge.badge-check,.color-red{color:#9a2925}.status-badge.badge-win{color:#6c461a}.color-black{color:#3b4a50}
+.red-indicator,.red-tag{color:#862b22;background:#edd3c3}.black-indicator,.black-tag{color:#38434a;background:#e2d8c9}
+.sub-action-btn,.restart-btn{background:#faf3e6;border-color:var(--paper-line);color:var(--paper-ink);border-radius:3px}
+.sub-action-btn:hover:not(:disabled),.restart-btn:hover,.hint-btn.hint-active{color:var(--paper-accent);border-color:#af7768}
+.main-game-btn.start-btn{background:var(--paper-accent);border-color:var(--paper-accent);box-shadow:none;border-radius:3px}
 </style>

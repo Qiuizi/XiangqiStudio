@@ -1,9 +1,19 @@
 <template>
   <div class="app-root">
     <AppHeader 
-      :current-view="currentView === 'lobby' ? 'game' : currentView" 
+      :current-view="currentView"
       @change-view="onHeaderChangeView"
     />
+
+    <nav v-if="isXiangqi" class="xiangqi-subnav" aria-label="中国象棋模式">
+      <button
+        v-for="mode in xiangqiModes"
+        :key="mode.id"
+        type="button"
+        :aria-current="currentView === mode.id ? 'page' : undefined"
+        @click="onHeaderChangeView(mode.id)"
+      >{{ mode.label }}</button>
+    </nav>
 
     <main class="app-body">
       <LobbyView 
@@ -15,59 +25,61 @@
         v-else-if="currentView === 'game'" 
       />
 
-      <ReplayView 
+      <ReplayView class="analysis-surface"
         v-else-if="currentView === 'replay'" 
         @change-view="onHeaderChangeView"
       />
 
-      <StudyView 
+      <WesternChessView v-else-if="currentView === 'westernChess'" />
+
+      <StudyView class="analysis-surface"
         v-else-if="currentView === 'study'" 
         @change-view="onHeaderChangeView"
       />
+      <KeepAlive>
+        <StoneGameView v-if="currentView === 'gomoku' || currentView === 'go'" :key="currentView" :kind="currentView" />
+      </KeepAlive>
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, defineAsyncComponent, onMounted } from 'vue';
+import { computed, ref, defineAsyncComponent, onMounted } from 'vue';
+import { isTauri } from '@tauri-apps/api/core';
+import type { AppView } from './core/appView';
 import { useGameStore } from './stores/gameStore';
 import AppHeader from './components/layout/AppHeader.vue';
 import LobbyView from './views/LobbyView.vue';
-import GameView from './views/GameView.vue';
+const GameView = defineAsyncComponent(() => import('./views/GameView.vue'));
 
+const WesternChessView = defineAsyncComponent(() => import('./views/WesternChessView.vue'));
 const ReplayView = defineAsyncComponent(() => import('./views/ReplayView.vue'));
 const StudyView = defineAsyncComponent(() => import('./views/StudyView.vue'));
 
-type AppView = 'lobby' | 'game' | 'replay' | 'study';
+const StoneGameView = defineAsyncComponent(() => import('./views/StoneGameView.vue'));
 
-const currentView = ref<AppView>('lobby');
+const entry = new URLSearchParams(window.location.search).get('game');
+const directViews = new Map<string, AppView>([['xiangqi','game'],['chess','westernChess'],['gomoku','gomoku'],['go','go']]);
+const currentView = ref<AppView>(directViews.get(entry ?? '') ?? 'lobby');
+const xiangqiModes = [
+  { id: 'game', label: '对战' },
+  { id: 'replay', label: '复盘' },
+  { id: 'study', label: '残局' },
+] as const;
+const isXiangqi = computed(() => xiangqiModes.some(mode => mode.id === currentView.value));
 const gameStore = useGameStore();
 
-function onHeaderChangeView(view: 'game' | 'replay' | 'study') {
+function onHeaderChangeView(view: AppView) {
   currentView.value = view;
-  if (view === 'study') {
-    gameStore.enterStudyMode('manual');
-  } else if (view === 'game') {
-    if (gameStore.gameMode === 'study') {
-      gameStore.exitStudyMode();
-    }
-  }
+  if (view === 'study') gameStore.enterStudyMode('manual');
+  else if (view === 'game' && gameStore.gameMode === 'study') gameStore.exitStudyMode();
 }
 
-function onLobbySelectView(view: 'game' | 'replay' | 'study') {
-  currentView.value = view;
-  if (view === 'study') {
-    gameStore.enterStudyMode('manual');
-  } else if (view === 'game') {
-    if (gameStore.gameMode === 'study') {
-      gameStore.exitStudyMode();
-    }
-  }
-}
+const onLobbySelectView = onHeaderChangeView;
 
 onMounted(() => {
-  // Proactively start engine in the background
-  gameStore.initEngine();
+  if (!isTauri()) void gameStore.newGame('pvp', 'red');
+  void gameStore.initEngine();
 });
 </script>
 
@@ -75,12 +87,35 @@ onMounted(() => {
 .app-root {
   display: flex;
   flex-direction: column;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100dvh;
   overflow: hidden;
-  background: #170b06;
+  background: var(--paper);
 }
 
+.xiangqi-subnav {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--paper-line);
+  padding: 3px 12px;
+}
+.xiangqi-subnav button {
+  color: var(--paper-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  min-width: 64px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+.xiangqi-subnav button[aria-current="page"] {
+  color: var(--paper-accent);
+  background: var(--paper-wash);
+  border-color: var(--paper-line);
+}
+.analysis-surface { background: #192a23; }
 .app-body {
   flex: 1;
   display: flex;
