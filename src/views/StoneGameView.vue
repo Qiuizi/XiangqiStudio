@@ -2,7 +2,10 @@
   <section class="stone-view">
     <div class="folio">
       <div class="board-leaf">
-
+        <div v-if="reviewing" class="review-banner" role="status">
+          <span>回看 · {{ viewStep ? '第 '+viewStep+' 手' : '开局' }}（只读）</span>
+          <button type="button" @click="returnLive">返回对局</button>
+        </div>
         <div class="board" :style="{'--size':size}" :aria-label="`${title}棋盘`" role="group">
           <svg :viewBox="`0 0 ${size} ${size}`" aria-hidden="true">
             <path :d="lines" fill="none" stroke="#674725" stroke-width="1" vector-effect="non-scaling-stroke"/>
@@ -10,20 +13,20 @@
           </svg>
           <div class="points" @keydown="navigate">
             <button v-for="p in points" :key="p.index" type="button" class="point"
-              :class="{empty:!p.color, winning: winning.has(p.index), latest:state.lastMove?.x===p.x && state.lastMove?.y===p.y}"
+              :class="{empty:!p.color, winning: winning.has(p.index), latest:visibleState.lastMove?.x===p.x && visibleState.lastMove?.y===p.y}"
               :data-point="`${p.x},${p.y}`" :tabindex="focusIndex===p.index ? 0 : -1"
-              :aria-label="`${labelPoint(p.x,p.y)} ${p.color ? p.color===1 ? '黑子' : '白子' : '空点'}${dead.has(p.index) ? '，死子' : ''}`"
+              :aria-label="`${labelPoint(p.x,p.y)} ${p.color ? p.color===1 ? '黑子' : '白子' : '空点'}${visibleDead.has(p.index) ? '，死子' : ''}`"
               :aria-disabled="!canPress(p.color)" @focus="focusIndex=p.index" @click="onPoint(p.x,p.y)">
               <span v-if="candidateRank.has(p.index) && !p.color" class="candidate" aria-hidden="true">{{ candidateRank.get(p.index) }}</span>
-              <span v-if="p.color" class="stone" :class="[p.color===1 ? 'black' : 'white', {dead: dead.has(p.index)}]"></span>
+              <span v-if="p.color" class="stone" :class="[p.color===1 ? 'black' : 'white', {dead: visibleDead.has(p.index)}]"></span>
             </button>
           </div>
         </div>
         <div class="actions">
-          <button type="button" :disabled="!records.length" @click="undo">悔棋</button>
+          <button type="button" :disabled="reviewing || !records.length" @click="undo">悔棋</button>
           <button v-if="isGo" type="button" :disabled="!canPlay" @click="playPass">停一手</button>
-          <button class="new-game" type="button" @click="startOver">新局</button>
-          <button type="button" :disabled="busy || state.winner !== null" @click="analysisBusy ? clearAnalysis() : analyze()">{{ analysisBusy ? '停止分析' : '分析局面' }}</button>
+          <button class="new-game" type="button" :disabled="reviewing" @click="startOver">新局</button>
+          <button type="button" :disabled="!analysisBusy && (busy || visibleState.winner !== null)" @click="analysisBusy ? clearAnalysis() : analyze()">{{ analysisBusy ? '停止分析' : '分析局面' }}</button>
         </div>
       </div>
 
@@ -31,17 +34,31 @@
         <header class="hero"><h1>{{ title }}</h1></header>
         <div class="status" role="status">
           <strong>{{ statusText }}</strong>
-          <span v-if="session.kind==='go'">提子：黑 {{ session.game.captures[1] }} · 白 {{ session.game.captures[2] }}</span>
-          <span v-if="notice" class="notice">{{ notice }}</span>
+          <span v-if="visibleSession.kind==='go'">提子：黑 {{ visibleSession.game.captures[1] }} · 白 {{ visibleSession.game.captures[2] }}</span>
+          <span v-if="notice && !reviewing" class="notice">{{ notice }}</span>
         </div>
-        <div v-if="score" class="result">
+        <PositionTrend class="stone-trend" :points="trendPoints" :step="viewStep" :total="records.length"
+          :min="trendMin" :max="trendMax" :baseline="engineTrend ? 50 : 0"
+          :top-label="engineTrend ? '黑 100%' : (isGo ? '黑多提' : '黑棋形')" :bottom-label="engineTrend ? '黑 0%' : (isGo ? '白多提' : '白棋形')"
+          empty="还没有评估点。点「分析局面」记录，也可从棋谱回看再分析。" @select="selectStep">
+          <div class="trend-caption">
+            <label v-if="nativeTrendAvailable">指标
+              <select v-model="trendMode" aria-label="走势指标">
+                <option value="engine">黑方估计胜率</option>
+                <option value="board">{{ isGo ? '提子差' : '棋形分' }}</option>
+              </select>
+            </label>
+            <p>{{ trendDescription }} 点走势或棋谱可回看。</p>
+          </div>
+        </PositionTrend>
+        <div v-if="score && !reviewing" class="result">
           <strong>黑 {{ score.black }} · 白 {{ score.white }}</strong><small>面积计分，白方已计贴子</small>
           <p v-if="!scoreConfirmed">点棋盘可标记或恢复整组死子。双方核对后确认。</p>
           <button type="button" @click="scoreConfirmed=!scoreConfirmed">{{ scoreConfirmed ? '重新核对' : '确认结果' }}</button>
         </div>
         <div class="config">
-          <label>对局模式<select aria-label="对局模式" v-model="mode" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
-          <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
+          <label>对局模式<select aria-label="对局模式" v-model="mode" :disabled="reviewing" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
+          <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" :disabled="reviewing" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
         </div>
         <details class="engine-controls" open>
           <summary>引擎</summary>
@@ -65,7 +82,7 @@
             </template>
             <label v-else>每手思考时间（秒）<input v-model.number="nativeSearch.rapfiSeconds" type="number" min="1" max="180" step="1"/></label>
             <button type="button" @click="openEngineRelease">获取官方{{ engine==='katago' ? ' KataGo' : ' Rapfi' }} ↗</button>
-            <button v-if="mode==='bot' && state.turn===2 && !busy" type="button" @click="requestBot">让电脑走棋</button>
+            <button v-if="mode==='bot' && state.turn===2 && !busy && !reviewing" type="button" @click="requestBot">让电脑走棋</button>
           </template>
         </details>
         <section v-if="analysisBusy || analysisRows.length || analysisMessage" class="analysis-results" aria-label="分析结果" aria-live="polite">
@@ -89,7 +106,9 @@
         <div v-if="records.length" class="record">
           <h2>棋谱 <small>{{ records.length }} 手</small></h2>
           <ol ref="recordList">
-            <li v-for="(r,i) in records" :key="i"><span>{{ i+1 }}</span><span>{{ i%2===0?'黑':'白' }}</span><strong>{{ r }}</strong></li>
+            <li><button type="button" aria-label="回看开局" :aria-current="viewStep===0?'step':undefined" @click="selectStep(0)"><span>0</span><span></span><strong>开局</strong></button></li>
+            <li v-for="(r,i) in records" :key="i"><button type="button" :aria-label="'回看第 '+(i+1)+' 手：'+r"
+              :aria-current="viewStep===i+1?'step':undefined" @click="selectStep(i+1)"><span>{{ i+1 }}</span><span>{{ i%2===0?'黑':'白' }}</span><strong>{{ r }}</strong></button></li>
           </ol>
         </div>
       </aside>
@@ -103,8 +122,11 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { newGo, playGo, passGo, scoreGo, groupAt } from '../core/go';
 import { newGomoku, playGomoku } from '../core/gomoku';
 import { sound } from '../core/sound';
+import PositionTrend from '../components/chess/PositionTrend.vue';
+import type { TrendPoint } from '../core/positionTrend';
+import { blackWinratePercent, stoneBoardMargin } from '../core/stoneTrend';
 import type { StoneCandidate, StoneSession } from '../core/stoneBot.worker';
-import { engineNames, runStoneAnalysis, runStoneMove, nativeStoneDefaults, normalizeNativeStoneSearch, type EngineFiles, type StoneEngine } from '../core/stoneEngine';
+import { engineNames, runStoneAnalysisReport, runStoneMove, nativeStoneDefaults, normalizeNativeStoneSearch, type EngineFiles, type StoneEngine } from '../core/stoneEngine';
 
 const props=defineProps<{kind:'go'|'gomoku'}>();
 const isGo=computed(()=>props.kind==='go');
@@ -116,9 +138,16 @@ const state=computed(()=>session.value.game);
 const size=computed(()=>state.value.grid.length);
 const history=shallowRef<{session:StoneSession;notation:string}[]>([]);
 const records=computed(()=>history.value.map(r=>r.notation));
+const reviewStep=ref<number|null>(null);
+const reviewing=computed(()=>reviewStep.value!==null);
+const viewStep=computed(()=>reviewStep.value??history.value.length);
+const visibleSession=computed(()=>reviewStep.value===null?session.value:history.value[reviewStep.value]?.session??session.value);
+const visibleState=computed(()=>visibleSession.value.game);
 const mode=ref<'local'|'bot'>('local');
 const focusIndex=ref(Math.floor(size.value*size.value/2));
 const dead=shallowRef(new Set<number>());
+const NO_DEAD:ReadonlySet<number>=new Set();
+const visibleDead=computed(()=>reviewing.value?NO_DEAD:dead.value);
 const scoreConfirmed=ref(false);
 const notice=ref('');
 const busy=ref(false);
@@ -158,13 +187,43 @@ function initialFiles():EngineFiles{
 const files=ref<EngineFiles>(initialFiles());
 const webRapfiReady=ref(false),checkingRapfi=ref(false);
 const analysisBusy=ref(false),analysisMessage=ref(''),analysisRows=shallowRef<StoneCandidate[]>([]);
+const nativeTrendAvailable=computed(()=>engine.value==='katago'||engine.value==='rapfi');
+const trendMode=ref<'engine'|'board'>(nativeTrendAvailable.value?'engine':'board');
+const engineTrend=computed(()=>nativeTrendAvailable.value&&trendMode.value==='engine');
+const samples=shallowRef(new Map<number,TrendPoint>());
+const trendPoints=computed<TrendPoint[]>(()=>{
+  if(engineTrend.value)return [...samples.value.values()];
+  return [...history.value.map(r=>r.session),session.value].map((position,step)=>{
+    const value=stoneBoardMargin(position),side=value>0?'黑方':'白方';
+    const label=position.kind==='go'
+      ? value===0?'提子数持平':side+'多提 '+Math.abs(value)+' 子'
+      : value===0?'棋形分持平':side+'棋形分 +'+Math.abs(value);
+    return {step,value,label};
+  });
+});
+const trendSpan=computed(()=>trendPoints.value.reduce((n,p)=>Math.max(n,Math.abs(p.value)),3));
+const trendMin=computed(()=>engineTrend.value?0:-trendSpan.value);
+const trendMax=computed(()=>engineTrend.value?100:trendSpan.value);
+const trendDescription=computed(()=>{
+  if(engineTrend.value)return engine.value==='katago'
+    ?'KataGo 局面预估，统一按黑方计算；只显示分析过的步数。'
+    :'Rapfi 首选着法后的预估，统一按黑方计算；只记录引擎提供胜率的步数。';
+  return isGo.value
+    ?'黑方提子数减白方提子数，不代表领地或胜率。'
+    :'棋形分比较双方形成连五的机会，不等于胜率。';
+});
 const candidateRank=computed(()=>new Map(analysisRows.value.flatMap((r,i)=>{
   return i<3&&r.x!==null&&r.y!==null? [[r.y*size.value+r.x,i+1] as const]:[];
 })));
 let mover:AbortController|null=null, analysis:AbortController|null=null, active=true;
-watch(files, value=>{try{localStorage.setItem(fileKey,JSON.stringify(value));}catch{} clearAnalysis();}, {deep:true});
-watch(session,()=>clearAnalysis(),{flush:'sync'});
-watch(engine, value=>{if(desktop)try{localStorage.setItem(choiceKey,value);}catch{}});
+watch(files, value=>{try{localStorage.setItem(fileKey,JSON.stringify(value));}catch{} clearAnalysis();samples.value=new Map();}, {deep:true,flush:'sync'});
+watch(session,()=>{if(!reviewing.value)clearAnalysis();},{flush:'sync'});
+watch(engine, value=>{
+  if(desktop)try{localStorage.setItem(choiceKey,value);}catch{}
+  clearAnalysis();
+  samples.value=new Map();
+  trendMode.value=nativeTrendAvailable.value?'engine':'board';
+},{flush:'sync'});
 watch(nativeSearch,value=>{
   if(desktop)try{localStorage.setItem(searchKey,JSON.stringify(normalizeNativeStoneSearch(value)));}catch{}
   clearAnalysis();
@@ -183,18 +242,36 @@ function clearAnalysis(){
 }
 async function analyze(){
   clearAnalysis();
-  if(busy.value || state.value.winner!==null)return;
+  const position=visibleSession.value, step=viewStep.value, source=engine.value;
+  if(busy.value || position.game.winner!==null)return;
   const req=new AbortController();analysis=req;analysisBusy.value=true;
   try{
-    const rows=await runStoneAnalysis(session.value,engine.value,{...files.value},req.signal,nativeSearch.value);
-    if(analysis!==req || req.signal.aborted)return;
-    analysisRows.value=rows.filter(p=>p.x===null||p.y===null||state.value.grid[p.y]?.[p.x]===0);
+    const report=await runStoneAnalysisReport(position,source,{...files.value},req.signal,nativeSearch.value);
+    if(analysis!==req || req.signal.aborted || visibleSession.value!==position)return;
+    analysisRows.value=report.candidates.filter(p=>p.x===null||p.y===null||position.game.grid[p.y]?.[p.x]===0);
     if(!analysisRows.value.length)analysisMessage.value='引擎未返回可显示的着法。';
+    const lead=report.candidates[0];
+    const value=source==='katago'
+      ?blackWinratePercent(report.rootWinrate,position.game.turn===1?'black':'white')
+      : source==='rapfi'?blackWinratePercent(lead?.winrate,lead?.perspective):null;
+    if(value!==null){
+      const visits=source==='katago'?report.rootVisits:undefined;
+      const note=typeof visits==='number'?visits+' 次访问':undefined;
+      samples.value=new Map(samples.value).set(step,{step,value,label:'黑方 '+value.toFixed(1)+'%',note});
+    }
   }catch(e){if(analysis===req&&!req.signal.aborted)analysisMessage.value=String(e).replace(/^Error: /,'');}
   finally{if(analysis===req){analysis=null;analysisBusy.value=false;}}
 }
+function selectStep(step:number){
+  if(!Number.isInteger(step)||step<0||step>history.value.length||viewStep.value===step)return;
+  clearAnalysis();
+  reviewStep.value=step===history.value.length?null:step;
+}
+function returnLive(){
+  if(reviewStep.value!==null)selectStep(history.value.length);
+}
 function changeEngine(){cancelBot();clearAnalysis();notice.value='';requestBot();}
-const canPlay=computed(()=>state.value.winner===null && !busy.value && (mode.value==='local'||state.value.turn===1));
+const canPlay=computed(()=>!reviewing.value && state.value.winner===null && !busy.value && (mode.value==='local'||state.value.turn===1));
 const score=computed(()=>{
   const s=session.value;
   if(s.kind!=='go'||!s.game.score)return null;
@@ -203,6 +280,10 @@ const score=computed(()=>{
   return scoreGo(grid,s.game.score.komi);
 });
 const statusText=computed(()=>{
+  if(reviewing.value){
+    const move=viewStep.value?records.value[viewStep.value-1]:'开局';
+    return '回看 '+move;
+  }
   if(score.value){
     if(!scoreConfirmed.value)return '核对死子';
     return score.value.black===score.value.white?'和棋':(score.value.black>score.value.white?'黑方':'白方')+'获胜';
@@ -211,8 +292,8 @@ const statusText=computed(()=>{
   if(busy.value)return '电脑正在思考';
   return state.value.turn===1?'黑方落子':'白方落子';
 });
-const winning=computed(()=>new Set(session.value.kind==='gomoku'?session.value.game.winningLine.map(p=>p.y*size.value+p.x):[]));
-const points=computed(()=>state.value.grid.flatMap((row,y)=>row.map((color,x)=>({color,x,y,index:y*size.value+x}))));
+const winning=computed(()=>new Set(visibleSession.value.kind==='gomoku'?visibleSession.value.game.winningLine.map(p=>p.y*size.value+p.x):[]));
+const points=computed(()=>visibleState.value.grid.flatMap((row,y)=>row.map((color,x)=>({color,x,y,index:y*size.value+x}))));
 const lines=computed(()=>Array.from({length:size.value},(_,i)=>`M.5 ${i+.5}H${size.value-.5}M${i+.5} .5V${size.value-.5}`).join(' '));
 const stars=computed(()=>{
   const s=size.value,mid=(s-1)/2,e=s===9?2:3;
@@ -221,7 +302,7 @@ const stars=computed(()=>{
   return s===9||s===13?[{x:mid,y:mid}, ...[xy[0],xy[2]].flatMap(y=>[xy[0],xy[2]].map(x=>({x,y})))]:xy.flatMap(y=>xy.map(x=>({x,y})));
 });
 function labelPoint(x:number,y:number){return 'ABCDEFGHJKLMNOPQRST'[x]+(size.value-y);}
-function canPress(color:number){return !!(score.value&&!scoreConfirmed.value&&color)||(!color&&canPlay.value);}
+function canPress(color:number){return !reviewing.value&&(!!(score.value&&!scoreConfirmed.value&&color)||(!color&&canPlay.value));}
 function commit(next:StoneSession,notation:string,sfx:string){
   history.value=[...history.value,{session:session.value,notation}];
   session.value=next;notice.value='';
@@ -242,6 +323,7 @@ function place(x:number,y:number):boolean{
   return true;
 }
 function onPoint(x:number,y:number){
+  if(reviewing.value)return;
   const s=session.value;
   if(s.kind==='go'&&score.value&&!scoreConfirmed.value){
     const group=groupAt(s.game.grid,x,y);
@@ -279,10 +361,11 @@ async function requestBot(){
   }finally{if(mover===req){mover=null;busy.value=false;}}
 }
 function undo(){
-  if(!history.value.length)return;
+  if(reviewing.value||!history.value.length)return;
   cancelBot();
   let n=history.value.length-1;
   if(mode.value==='bot'&&history.value[n].session.game.turn===2&&n>0)n--;
+  samples.value=new Map([...samples.value].filter(([step])=>step<=n));
   session.value=history.value[n].session;history.value=history.value.slice(0,n);dead.value=new Set();scoreConfirmed.value=false;notice.value='';sound.play('undo');requestBot();
 }
 function changeSize(event:Event){
@@ -293,7 +376,7 @@ function changeSize(event:Event){
   goSize.value=requested;restart();
 }
 function restart(){
-  cancelBot();session.value=makeSession();history.value=[];dead.value=new Set();scoreConfirmed.value=false;notice.value='';
+  cancelBot();reviewStep.value=null;samples.value=new Map();session.value=makeSession();history.value=[];dead.value=new Set();scoreConfirmed.value=false;notice.value='';
   focusIndex.value=Math.floor(size.value*size.value/2);sound.play('begin');
 }
 function startOver(){if(!records.value.length||window.confirm('确定清空当前棋局，开始新局？'))restart();}
@@ -323,12 +406,21 @@ onBeforeUnmount(()=>{cancelBot();clearAnalysis();});
 .stone.dead{opacity:.36}
 .winning .stone{outline:2px solid #9e352a;outline-offset:-1px}.latest .stone{animation:place .15s ease-out}.latest:after{content:'';position:absolute;width:17%;aspect-ratio:1;border-radius:50%;background:#d85b43;pointer-events:none}
 @keyframes place{from{transform:scale(.80)}to{transform:scale(1)}}@media(prefers-reduced-motion:reduce){.latest .stone{animation:none}}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.actions button,.result button,select{border:1px solid var(--paper-line);background:var(--paper-surface);color:var(--paper-ink);border-radius:3px;padding:6px 12px;font:inherit}.actions button,.result button{cursor:pointer}.actions .new-game{color:white;background:var(--paper-accent);border-color:var(--paper-accent)}button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.actions button,.result button,.review-banner button,select{border:1px solid var(--paper-line);background:var(--paper-surface);color:var(--paper-ink);border-radius:3px;padding:6px 12px;font:inherit}.actions button,.result button{cursor:pointer}.actions .new-game{color:white;background:var(--paper-accent);border-color:var(--paper-accent)}button:disabled{opacity:.5;cursor:not-allowed}
 .hero h1{font:var(--section-title);letter-spacing:-.025em;margin:0 0 3px}
 .result p,.result small{color:var(--paper-muted);font-size:13px}
 .status,.config,.record,.result{border-top:1px solid var(--paper-line);padding-top:13px;margin-top:14px}.status strong{display:block;font:650 18px var(--ui-font);margin:4px 0}.status span,.config label{display:block;color:var(--paper-muted);font-size:12px}.notice{margin-top:6px;color:var(--paper-accent)!important}
 .result strong,.result small{display:block}.config{display:flex;gap:8px;flex-wrap:wrap}.config label{display:grid;gap:3px}
-.record h2{font:650 16px var(--ui-font);margin:0}.record small{font:11px ui-monospace,monospace;color:var(--paper-muted)}.record ol{list-style:none;padding:0;margin:5px 0;max-height:128px;overflow:auto}.record li{display:grid;grid-template-columns:38px 40px 1fr;gap:8px;padding:3px 1px;border-bottom:1px solid var(--paper-line);font-size:13px}
+.record h2{font:650 16px var(--ui-font);margin:0}.record small{font:11px ui-monospace,monospace;color:var(--paper-muted)}.record ol{list-style:none;padding:0;margin:5px 0;max-height:128px;overflow:auto}.record li>button{display:grid;width:100%;grid-template-columns:38px 40px minmax(0,1fr);gap:8px;padding:5px 4px;border:0;border-bottom:1px solid var(--paper-line);background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.record li>button:hover,.record li>button[aria-current=step]{background:var(--paper-surface)}
+.record li>button:focus-visible,.review-banner button:focus-visible{outline:2px solid var(--paper-accent);outline-offset:-2px}
+.stone-trend{margin-top:14px}
+.trend-caption{display:grid;gap:6px;margin-top:8px}
+.trend-caption label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--paper-muted)}
+.trend-caption select{padding:3px 5px;font-size:12px}
+.trend-caption p{margin:0;font-size:12px;color:var(--paper-muted);line-height:1.45}
+.review-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:10px;border:1px solid var(--paper-line);border-radius:4px;background:var(--paper-surface);font-size:13px;font-weight:600}
+.review-banner button{cursor:pointer}
 @media(max-width:670px){.folio{display:flex;flex-direction:column;gap:14px}.board-leaf,.notes{width:100%}.hero h1{font-size:27px}}
 
 .candidate{display:grid;place-items:center;width:68%;aspect-ratio:1;border-radius:50%;background:#365b4b;color:white;font-size:clamp(8px,1.1vw,12px);position:absolute;pointer-events:none;box-shadow:0 0 0 1px #fff4}

@@ -1,7 +1,11 @@
 <template>
   <section class="western-view">
     <div class="workspace">
-      <div class="board-area">
+      <div ref="boardArea" class="board-area">
+        <div v-if="previewStep !== null" class="trend-preview-banner">
+          <span role="status">{{ stepLabel(previewStep) }} · 只读回看</span>
+          <button class="text-btn" type="button" @click="previewStep = null">返回当前对局</button>
+        </div>
         <div ref="boardEl" class="chessboard" role="group" aria-label="国际象棋棋盘">
           <div class="board-grid">
             <button
@@ -10,13 +14,13 @@
               type="button"
               class="square"
               :class="{
-                dark: square.dark, selected: selected === square.id, legal: targets.has(square.id),
-                recent: lastMove?.from === square.id || lastMove?.to === square.id,
-                checked: inCheck && square.piece?.type === 'k' && square.piece?.color === turn,
+                dark: square.dark, selected: previewStep === null && selected === square.id, legal: previewStep === null && targets.has(square.id),
+                recent: displayedMove?.from === square.id || displayedMove?.to === square.id,
+                checked: displayedCheck && square.piece?.type === 'k' && square.piece?.color === displayedTurn,
               }"
               :aria-label="square.label"
               :data-square="square.id"
-              :aria-pressed="selected === square.id"
+              :aria-pressed="previewStep === null && selected === square.id"
               :disabled="boardLocked"
               @click="selectSquare(square.id)"
             >
@@ -34,11 +38,31 @@
           <h1>国际象棋</h1>
         </header>
         <div class="turn-card" aria-live="polite">
-          <span class="turn-dot" :class="turn"></span><strong>{{ status }}</strong>
-          <small v-if="nativeEngine && busy && nativePlayingDepth">深度 {{ nativePlayingDepth }}</small>
+          <span class="turn-dot" :class="displayedTurn"></span><strong>{{ status }}</strong>
+          <small v-if="previewStep === null && nativeEngine && busy && nativePlayingDepth">深度 {{ nativePlayingDepth }}</small>
         </div>
+        <section class="chess-trend" aria-label="局势趋势">
+          <div class="trend-heading">
+            <label v-if="desktop">评分来源
+              <select v-model="trendSource" aria-label="趋势评分来源">
+                <option value="native">Stockfish 完整版</option>
+                <option value="web">Stockfish Lite</option>
+              </select>
+            </label>
+            <small v-else>Stockfish Lite</small>
+          </div>
+          <PositionTrend :points="trendPoints" :step="previewStep ?? history.length" :total="history.length"
+            top-label="白方占优" bottom-label="黑方占优" :empty="trendEmpty" @select="previewAt" />
+          <ul v-if="mateSamples.length" class="mate-samples" aria-label="将杀记录">
+            <li v-for="sample in mateSamples" :key="sample.step">
+              <button class="text-btn" type="button" @click="previewAt(sample.step)">
+                {{ stepLabel(sample.step) }} · {{ formatAnalysisScore(sample.line.score, sample.side) }}
+              </button>
+            </li>
+          </ul>
+        </section>
         <label class="field">对局模式
-          <select v-model="mode" @change="resetGame">
+          <select v-model="mode" :disabled="previewStep !== null" @change="resetGame">
             <option value="local">同屏双人</option>
             <option value="web">人机对弈（浏览器 Stockfish Lite，执白）</option>
             <option v-if="desktop" value="engine">人机对弈（桌面 Stockfish 完整版，执白）</option>
@@ -77,19 +101,19 @@
           </template>
         </details>
         <div v-if="canRetry || nativeEngine && busy" class="actions">
-          <button v-if="canRetry" class="text-btn" type="button" @click="playEngine">重试 AI 落子</button>
+          <button v-if="canRetry" class="text-btn" type="button" :disabled="previewStep !== null" @click="playEngine">重试 AI 落子</button>
           <button v-if="nativeEngine && busy" class="text-btn" type="button"
             :disabled="finishPending" @click="finishEngineMove">用当前最佳走法落子</button>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
         <div class="actions">
-          <button :disabled="history.length === 0" @click="undo">悔棋</button>
+          <button :disabled="history.length === 0 || previewStep !== null" @click="undo">悔棋</button>
           <button @click="flipped = !flipped">翻转</button>
-          <button @click="resetGame">新局</button>
+          <button :disabled="previewStep !== null" @click="resetGame">新局</button>
           <button :disabled="history.length === 0" @click="downloadPgn">导出 PGN</button>
         </div>
-        <div v-if="canClaimDraw" class="draw-claim">
+        <div v-if="canClaimDraw && previewStep === null" class="draw-claim">
           <button class="text-btn" type="button" @click="beginDrawClaim">申请和棋</button>
           <div v-if="showDrawClaim" class="field">
             <label for="western-claim-move">声明一手使和棋条件成立的走法（不执行落子）</label>
@@ -108,7 +132,7 @@
           <div class="analysis-head">
             <h2>局面分析 <small>{{ usingNativeAnalysis ? STOCKFISH_NATIVE_NAME : 'Stockfish 19 Lite' }}</small></h2>
             <button v-if="analyzing" class="text-btn" type="button" :disabled="finishPending" @click="stopAnalysis">停止分析</button>
-            <button v-else class="text-btn" type="button" :disabled="busy || over || !!pendingPromotion || (usingNativeAnalysis && !executable)"
+            <button v-else class="text-btn" type="button" :disabled="busy || over || !!pendingPromotion || previewStep !== null || (usingNativeAnalysis && !executable)"
               @click="analyzePosition">分析当前局面</button>
           </div>
           <div v-if="desktop" class="native-settings">
@@ -126,7 +150,7 @@
             <p v-if="analyzing && usingNativeAnalysis" class="hint">持续分析，直至你按停止。</p>
             <p v-else-if="analyzing" class="hint">正在计算候选走法；首次加载可能较慢。</p>
             <p v-if="analysisError" class="error">{{ analysisError }}</p>
-            <template v-if="analysisRows.length">
+            <template v-if="analysisRows.length && previewStep === null">
               <p class="hint">白方视角：正分利白，负分利黑。</p>
               <ol class="analysis-lines">
                 <li v-for="line in analysisRows" :key="line.rank">
@@ -172,9 +196,10 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { Chess, type Move, type Square } from 'chess.js';
 import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
-import { analysisSan, formatAnalysisScore, parseUciAnalysis, searchStockfish, STOCKFISH_WEB_FILES, type StockfishResult } from '../core/westernChess/stockfishWeb';
+import { analysisSan, formatAnalysisScore, parseUciAnalysis, searchStockfish, STOCKFISH_WEB_FILES, type AnalysisLine, type StockfishResult } from '../core/westernChess/stockfishWeb';
 import { cancelNativeStockfish, finishNativeStockfish, newStockfishLineBatch, newStockfishRequestId, searchNativeStockfish,
   STOCKFISH_NATIVE_NAME, STOCKFISH_NATIVE_RELEASE, type NativeSearchOptions } from '../core/westernChess/stockfishNative';
+import PositionTrend from '../components/chess/PositionTrend.vue';
 import PieceIcon from '../components/westernChess/PieceIcon.vue';
 
 const desktop = isTauri();
@@ -183,6 +208,7 @@ const selected = ref<Square | null>(null);
 const pendingPromotion = ref<{ from: Square; to: Square; choices: Promotion[] } | null>(null);
 const promotionDialog = ref<HTMLDialogElement | null>(null);
 const boardEl = ref<HTMLElement | null>(null);
+const boardArea = ref<HTMLElement | null>(null);
 
 watch(pendingPromotion, (pending, previous) => {
   const dialog = promotionDialog.value;
@@ -209,7 +235,14 @@ const hashMb = ref<number | ''>(256);
 const nativePlayLimit = ref<'manual' | 'timed'>('timed');
 const nativePlaySeconds = ref<number | ''>(10);
 const nativePlayingDepth = ref(0);
-const analysisEngine = ref<'native' | 'web'>(desktop ? 'native' : 'web');
+type TrendSource = 'native' | 'web';
+type Snapshot = { step:number; fen:string; side:'w' | 'b' };
+type TrendSample = Snapshot & { line:AnalysisLine };
+const analysisEngine = ref<TrendSource>(desktop ? 'native' : 'web');
+const trendSource = ref<TrendSource>(analysisEngine.value);
+const previewStep = ref<number | null>(null);
+const trendSamples = shallowRef<Record<TrendSource, ReadonlyMap<number, TrendSample>>>({ native:new Map(), web:new Map() });
+watch(analysisEngine, source => { trendSource.value = source; });
 const analysisMultiPv = ref<number | ''>(3);
 const usingNativeAnalysis = computed(() => desktop && analysisEngine.value === 'native');
 const finishPending = ref(false);
@@ -241,9 +274,33 @@ let pendingRequest: number | null = null;
 let epoch = 0;
 const fullHistory = computed(() => game.value.history({ verbose: true }));
 const history = computed(() => fullHistory.value.map(move => move.san));
-const lastMove = computed(() => fullHistory.value[fullHistory.value.length - 1]);
 const turn = computed(() => game.value.turn());
 const inCheck = computed(() => game.value.isCheck());
+const displayGame = computed(() => {
+  if (previewStep.value === null) return game.value;
+  const fen = fenAtStep(previewStep.value);
+  return fen ? new Chess(fen) : game.value;
+});
+const displayedTurn = computed(() => {
+  return previewStep.value === null ? turn.value : displayGame.value.turn();
+});
+const displayedCheck = computed(() => {
+  return previewStep.value === null ? inCheck.value : displayGame.value.isCheck();
+});
+const displayedMove = computed(() => {
+  const step = previewStep.value ?? history.value.length;
+  return step > 0 ? fullHistory.value[step-1] : undefined;
+});
+const sourceSamples = computed(() => [...trendSamples.value[trendSource.value].values()].sort((a,b)=>a.step-b.step));
+const trendPoints = computed(() => sourceSamples.value.flatMap(sample => {
+  if (sample.line.score.kind !== 'cp') return [];
+  const value = (sample.side === 'w' ? 1 : -1) * sample.line.score.value / 100;
+  const sign = value > 0 ? '+' : '';
+  return [{step:sample.step,value,label:`${sign}${value.toFixed(2)}`,
+    note:`深度 ${sample.line.depth}`}];
+}));
+const mateSamples = computed(() => sourceSamples.value.filter(sample => sample.line.score.kind === 'mate'));
+const trendEmpty = computed(() => mateSamples.value.length ? '将杀结果单独标出，不当作数字评分。' : '分析当前局面，或和电脑下棋，就能在这里看到局势记录。');
 const outcome = computed(() => claimedDraw.value ? { draw: claimedDraw.value } : chessOutcome(game.value, fullHistory.value));
 const over = computed(() => outcome.value !== null);
 const drawOptions = computed(() => !over.value && !busy.value && !pendingPromotion.value &&
@@ -254,11 +311,11 @@ const nativeEngine = computed(() => mode.value === 'engine' && desktop);
 const enabledEngine = computed(() => mode.value === 'web' || nativeEngine.value);
 const showNativeSettings = computed(() => desktop && (nativeEngine.value || usingNativeAnalysis.value));
 const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value );
-const boardLocked = computed(() => busy.value || over.value || !!pendingPromotion.value ||
+const boardLocked = computed(() => previewStep.value !== null || busy.value || over.value || !!pendingPromotion.value ||
   (enabledEngine.value && (turn.value === 'b' || (nativeEngine.value && !executable.value))));
 const targets = computed(() => new Set(selected.value ? game.value.moves({ square: selected.value, verbose: true }).map(m => m.to) : []));
 const squares = computed(() => {
-  const board = game.value.board();
+  const board = previewStep.value === null ? game.value.board() : displayGame.value.board();
   return Array.from({ length: 64 }, (_, i) => {
     const col = flipped.value ? 7 - (i % 8) : i % 8;
     const row = flipped.value ? 7 - Math.floor(i / 8) : Math.floor(i / 8);
@@ -271,6 +328,7 @@ const squares = computed(() => {
   });
 });
 const status = computed(() => {
+  if (previewStep.value !== null) return `${stepLabel(previewStep.value)} · 回看`;
   const end = outcome.value;
   if (end && 'winner' in end) return `${end.winner === 'w' ? '白方' : '黑方'}将杀获胜`;
   if (end && 'draw' in end) return `和棋 · ${drawLabels[end.draw]}`;
@@ -278,6 +336,35 @@ const status = computed(() => {
   if (nativeEngine.value && !executable.value) return '请先配置官方 Stockfish 19 可执行文件';
   return `${turn.value === 'w' ? '白方' : '黑方'}走棋${inCheck.value ? ' · 将军' : ''}`;
 });
+
+function stepLabel(step: number): string { return step === 0 ? '开局' : `第 ${step} 步`; }
+function fenAtStep(step: number): string | undefined {
+  return step === 0 ? (fullHistory.value[0]?.before ?? game.value.fen()) : fullHistory.value[step-1]?.after;
+}
+function snapshot(): Snapshot {
+  return { step:history.value.length, fen:game.value.fen(), side:game.value.turn() };
+}
+async function previewAt(step: number) {
+  if (!Number.isInteger(step) || step < 0 || step > history.value.length || !fenAtStep(step)) return;
+  previewStep.value = step === history.value.length ? null : step;
+  if (previewStep.value !== null && window.matchMedia('(max-width:720px)').matches) {
+    await nextTick();
+    boardArea.value?.scrollIntoView({ block:'start' });
+  }
+}
+function recordTrend(source: TrendSource, at: Snapshot, line?: AnalysisLine) {
+  if (!line || line.rank !== 1 || !Number.isFinite(line.score.value) || at.fen !== fenAtStep(at.step)) return;
+  const old = trendSamples.value[source].get(at.step);
+  if (old?.fen === at.fen && old.line.depth > line.depth) return;
+  const next = new Map(trendSamples.value[source]);
+  next.set(at.step, { ...at, line });
+  trendSamples.value = { ...trendSamples.value, [source]:next };
+}
+function pruneTrend() {
+  const retained = (source:TrendSource) => new Map([...trendSamples.value[source]]
+    .filter(([step,sample])=>fenAtStep(step) === sample.fen));
+  trendSamples.value = { native:retained('native'), web:retained('web') };
+}
 
 function invalidate() {
   epoch++;
@@ -306,6 +393,9 @@ function refresh(move?: Move) {
 }
 function resetGame() {
   invalidate();
+  previewStep.value = null;
+  trendSamples.value = { native:new Map(), web:new Map() };
+  trendSource.value = mode.value === 'engine' ? 'native' : mode.value === 'web' ? 'web' : analysisEngine.value;
   claimedDraw.value = null;
   game.value.reset();
   error.value = '';
@@ -313,11 +403,13 @@ function resetGame() {
   sound.play('begin');
 }
 function undo() {
+  if (previewStep.value !== null) return;
   invalidate();
   if (claimedDraw.value) claimedDraw.value = null;
   else undoDecision(game.value, enabledEngine.value);
   error.value = '';
   refresh();
+  pruneTrend();
   sound.play('undo');
 }
 function claimDrawNow(reason: DrawClaim) {
@@ -416,13 +508,14 @@ function stopAnalysis() {
   });
 }
 async function analyzePosition() {
-  if (busy.value || over.value || pendingPromotion.value || analyzing.value || (usingNativeAnalysis.value && !executable.value)) return;
+  if (previewStep.value !== null || busy.value || over.value || pendingPromotion.value || analyzing.value || (usingNativeAnalysis.value && !executable.value)) return;
   clearAnalysis();
   const controller = new AbortController();
   analysisAbort = controller;
   analyzing.value = true;
-  const fen = game.value.fen(), side = game.value.turn(), moves = uciHistory(game.value);
+  const at = snapshot(), { fen, side } = at, moves = uciHistory(game.value);
   const native = usingNativeAnalysis.value;
+  trendSource.value = native ? 'native' : 'web';
   try {
     if (native) {
       const requested = positiveInt(analysisMultiPv.value, '候选线路数', 12) ?? 3;
@@ -435,7 +528,10 @@ async function analyzePosition() {
       function display(bestMove: string | null) {
         if (analysisAbort?.signal !== controller.signal) return;
         const lines = batch.lines();
-        if (lines.length) analysis.value = { result: { bestMove, lines }, fen, side };
+        if (lines.length) {
+          analysis.value = { result: { bestMove, lines }, fen, side };
+          recordTrend('native', at, lines.find(line=>line.rank===1));
+        }
       }
       const bestMove = await searchNativeStockfish(executable.value, moves, options, id, line => {
         if (pendingAnalysisRequest !== id || !batch.append(line)) return;
@@ -451,6 +547,7 @@ async function analyzePosition() {
       if (analysisAbort !== controller) return;
       if (!result.lines.length) throw new Error('本次没有返回可展示的分析，请重试。');
       analysis.value = { result, fen, side };
+      recordTrend('web', at, result.lines.find(line=>line.rank===1));
     }
   } catch (err) {
     if (analysisAbort === controller) analysisError.value = err instanceof Error ? err.message : String(err);
@@ -487,13 +584,21 @@ async function playEngine() {
   nativePlayingDepth.value = 0;
   error.value = '';
   try {
-    const moves = uciHistory(game.value);
-    const move = native
-      ? await searchNativeStockfish(executable.value, moves, nativeOptions(1,playTime()), id, line => {
+    const at = snapshot(), moves = uciHistory(game.value);
+    let move: string | null;
+    if (native) {
+      move = await searchNativeStockfish(executable.value, moves, nativeOptions(1,playTime()), id, line => {
           const info = parseUciAnalysis(line);
-          if (rev === epoch && info && info.depth > nativePlayingDepth.value) nativePlayingDepth.value = info.depth;
-        })
-      : (await searchStockfish({ moves, ms: 420, skill: skill.value, signal: controller?.signal })).bestMove;
+          if (rev === epoch && info && info.depth > nativePlayingDepth.value) {
+            nativePlayingDepth.value = info.depth;
+            recordTrend('native', at, info);
+          }
+        });
+    } else {
+      const result = await searchStockfish({ moves, ms: 420, skill: skill.value, signal: controller?.signal });
+      if (rev === epoch) recordTrend('web', at, result.lines.find(line=>line.rank===1));
+      move = result.bestMove;
+    }
     if (rev !== epoch || !enabledEngine.value || turn.value !== 'b') return;
     if (!move) throw new Error('Stockfish 没有返回合法走法，请重试。');
     refresh(applyUci(game.value, move));
@@ -528,6 +633,12 @@ function downloadPgn() {
 <style scoped>
 .western-view { overflow: auto; flex: 1; padding: clamp(20px,5vh,44px) clamp(14px, 5vw, 84px) 34px; color-scheme: light; min-width: 0; color: var(--paper-ink); }
 .western-header { padding-bottom: 4px; }
+.chess-trend { min-width: 0; }
+.trend-heading { display: flex; justify-content: flex-end; margin: 0 0 6px; color: var(--paper-muted); font-size: 12px; }
+.trend-heading select { padding: 3px 5px; }
+.trend-preview-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; padding: 7px 0; color: var(--paper-muted); }
+.mate-samples { display: flex; gap: 5px; list-style: none; margin: 7px 0 0; padding: 0 0 3px; overflow-x: auto; }
+.mate-samples button { white-space: nowrap; font-size: 12px; }
 h1 { margin: 0; font: var(--section-title); letter-spacing: -.025em; }
 .workspace { max-width: 1048px; margin: auto; display: grid; grid-template-columns: minmax(0, clamp(320px, calc(100dvh - 158px), 568px)) minmax(240px, 1fr); align-items: start; gap: clamp(26px, 6vw, 76px); }
 .chessboard { position: relative; box-sizing: border-box; inline-size: 100%; aspect-ratio: 1; border: 2px solid #aa7e49; border-radius: 2px; overflow: hidden; box-shadow: 0 9px 26px #76562e32; }
