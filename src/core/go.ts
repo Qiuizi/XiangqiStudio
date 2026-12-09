@@ -3,6 +3,8 @@ export type GoSize = 9 | 13 | 19;
 export type GoPlayer = 1 | 2;
 export type GoCell = 0 | GoPlayer;
 export interface GoPoint { x: number; y: number }
+/** Static move-ordering score only. This is not a win probability or a projected score lead. */
+export interface GoCandidate extends GoPoint { score: number; captured: number; liberties: number }
 export interface GoScore {
   black: number;
   white: number;
@@ -28,6 +30,8 @@ export interface GoState {
   moveCount: number;
   /** Historical board keys for positional superko. Passes do not add keys. */
   history: readonly string[];
+  /** Actual game sequence for external analysis; a null move is a pass. */
+  moves: readonly (GoPoint | null)[];
 }
 type Grid = readonly (readonly GoCell[])[];
 interface Group { stones: number[]; liberties: Set<number> }
@@ -74,7 +78,7 @@ export function newGo(size: GoSize = 9): GoState {
   const grid = Array.from({ length: size }, () => Array<GoCell>(size).fill(0));
   return {
     size, grid, turn: 1, winner: null, passes: 0, captures: { 1: 0, 2: 0 },
-    score: null, lastMove: null, moveCount: 0, history: ['0'.repeat(size * size)],
+    score: null, lastMove: null, moveCount: 0, history: ['0'.repeat(size * size)], moves: [],
   };
 }
 
@@ -110,6 +114,7 @@ export function playGo(state: GoState, x: number, y: number): GoState | null {
     captures: { ...state.captures, [turn]: state.captures[turn] + placed.captured },
     passes: 0, lastMove: { x, y }, moveCount: state.moveCount + 1,
     history: [...state.history, placed.key],
+    moves: [...state.moves, { x, y }],
   };
 }
 
@@ -150,23 +155,23 @@ export function passGo(state: GoState): GoState | null {
   const score = passes === 2 ? scoreGo(state.grid) : null;
   return {
     ...state, turn: other(state.turn), passes, score, lastMove: null,
-    moveCount: state.moveCount + 1,
+    moveCount: state.moveCount + 1, moves: [...state.moves, null],
     winner: score ? (score.black === score.white ? 0 : score.black > score.white ? 1 : 2) : null,
   };
 }
 
-/** Heuristic local opponent, not a life-and-death solver. Null means pass.
+/** Heuristic local candidate ranking, not a life-and-death solver.
  * Prioritize immediate captures and escaping atari, avoid filling our eyes,
  * and use spacing/connection as light opening and endgame preferences.
  */
-export function chooseGoMove(state: GoState): GoPoint | null {
-  if (state.winner !== null) return null;
+export function analyzeGo(state: GoState, limit = 5): GoCandidate[] {
+  if (state.winner !== null || limit <= 0) return [];
   const { size: n, turn } = state;
   const board = state.grid.flat();
   const seen = new Set(state.history);
   const cached: (Group | undefined)[] = [];
   const enemy = other(turn);
-  let best: GoPoint | null = null, bestScore = -Infinity;
+  const candidates: GoCandidate[] = [];
   const mid = (n - 1) / 2;
   const opening = state.moveCount < n;
   for (let p = 0; p < board.length; p++) {
@@ -216,11 +221,20 @@ export function chooseGoMove(state: GoState): GoPoint | null {
       }
     }
     value -= .003 * (Math.abs(mid - x) + Math.abs(mid - y));
-    if (value > bestScore) { bestScore = value; best = { x, y }; }
+    candidates.push({ x, y, score: value, captured: m.captured, liberties: m.liberties });
   }
+  return candidates.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+/** Beginner local bot. Null means pass. */
+export function chooseGoMove(state: GoState): GoPoint | null {
+  const [best] = analyzeGo(state, 1);
+  if (!best || best.score <= -6) return null;
+  const { size: n, turn } = state;
+  const bestScore = best.score;
   if (state.passes > 0 && state.moveCount >= n && bestScore < 3.3) {
     const s = scoreGo(state.grid);
     if (turn === 1 ? s.black > s.white : s.white > s.black) return null;
   }
-  return bestScore > -6 ? best : null;
+  return { x: best.x, y: best.y };
 }

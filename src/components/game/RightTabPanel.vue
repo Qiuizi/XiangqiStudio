@@ -95,24 +95,29 @@
         <div class="engine-card-header">
           <div class="engine-title-box">
             <span class="engine-label">计算引擎</span>
-            <span class="engine-title">{{ gameStore.engineName }}</span>
+            <span class="engine-title">{{ gameStore.analysisEngineName }}</span>
           </div>
           <div class="engine-header-right">
             <span class="engine-status-pill" :class="{ running: gameStore.isAiThinking || gameStore.isAnalyzing, error: gameStore.isEngineError }">
               {{ gameStore.isEngineError ? '引擎异常' : gameStore.isAiThinking ? 'AI 思考中' : gameStore.isAnalyzing ? '实时解算中' : '计算就绪' }}
             </span>
-            <button class="settings-gear-btn" title="打开引擎高级配置" @click="showSettingsModal = true">
+            <button v-if="!gameStore.isBrowserAnalysis" class="settings-gear-btn" title="打开引擎高级配置" @click="showSettingsModal = true">
               <Settings :size="14" />
             </button>
           </div>
         </div>
 
+        <p v-if="gameStore.browserAnalysisStatus" class="browser-analysis-note browser-analysis-status" role="status">{{ gameStore.browserAnalysisStatus }}</p>
+
         <!-- 纵向滚动内容区 (容纳快捷控制、统计指标、候选变化列表) -->
         <div class="engine-scroll-body">
+          <p v-if="gameStore.isBrowserAnalysis" class="browser-analysis-note">
+            无需安装，使用本机搜索；不是 Pikafish。结果供入门参考。
+          </p>
           <!-- 快速搜索配置工具条 (分立区域清晰排版) -->
           <div class="quick-engine-ctrl">
-            <!-- 区域 A：分析模式 -->
-            <div class="ctrl-sub-section">
+            <!-- 区域 A：桌面分析模式 -->
+            <div v-if="!gameStore.isBrowserAnalysis" class="ctrl-sub-section">
               <div class="ctrl-title-row">
                 <span class="quick-label">分析模式</span>
               </div>
@@ -141,7 +146,7 @@
             </div>
 
             <!-- 区域 B：当前搜索限制 (仅在非无限模式显示) -->
-            <div v-if="engineSettings.analysisSearchType !== 'infinite'" class="ctrl-sub-section limit-sub-section">
+            <div v-if="!gameStore.isBrowserAnalysis && engineSettings.analysisSearchType !== 'infinite'" class="ctrl-sub-section limit-sub-section">
               <div class="limit-row">
                 <span class="quick-label limit-label">
                   {{ engineSettings.analysisSearchType === 'depth' ? '搜索深度限制' : 
@@ -193,7 +198,7 @@
             <div class="ctrl-sub-section">
               <div class="ctrl-title-row">
                 <span class="quick-label">候选线路</span>
-                <span class="multipv-hint-badge">{{ engineSettings.multiPv }} 路线并发</span>
+                <span class="multipv-hint-badge">{{ engineSettings.multiPv }} 路</span>
               </div>
               <div class="multipv-btn-grid">
                 <button 
@@ -309,7 +314,9 @@
             </button>
           </template>
 
-          <button class="engine-cfg-btn" @click="showSettingsModal = true">
+          <button v-if="gameStore.isBrowserAnalysis && !gameStore.isAnalyzing && gameStore.engineInfo.depth > 0"
+            class="restart-analysis-btn" @click="gameStore.stopAnalysis()">清除分析</button>
+          <button v-if="!gameStore.isBrowserAnalysis" class="engine-cfg-btn" @click="showSettingsModal = true">
             <Settings :size="13" />
             <span>设置</span>
           </button>
@@ -453,6 +460,10 @@ async function setQuickSearchType(type: 'movetime' | 'depth' | 'nodes' | 'infini
 async function setQuickMultiPv(pv: number) {
   engineSettings.multiPv = pv;
   engineSettings.saveToStorage();
+  if (gameStore.isBrowserAnalysis) {
+    if (gameStore.isAnalyzing || gameStore.engineInfo.depth > 0) gameStore.triggerAnalysis(false);
+    return;
+  }
   await engineSettings.applySettings();
   if (gameStore.isAnalyzing) {
     gameStore.triggerAnalysis(false);
@@ -800,6 +811,9 @@ function loadCustomFen() {
   min-height: 0;
   padding-right: 2px;
 }
+
+.browser-analysis-note { margin: 0 0 8px; font-size: 12px; color: #d8e3d1; }
+.browser-analysis-status { margin: 0; flex-shrink: 0; }
 
 .engine-scroll-body::-webkit-scrollbar {
   width: 4px;
@@ -1263,7 +1277,7 @@ function loadCustomFen() {
 .right-tab-panel{border-color:var(--paper-line);border-radius:4px;box-shadow:none;background:#25362b;color:#f3ebd7}
 .tabs-header{background:#eee2cc;border-bottom-color:var(--paper-line)}
 .tab-btn,.tab-btn:hover{color:var(--paper-muted)}.tab-btn.active{color:var(--paper-accent);border-bottom-color:var(--paper-accent)}
-.right-tab-panel:has(.history-table-container) .tab-content{background:#faf3e6}
+.tab-content:has(.history-table-container){background:#faf3e6}
 .history-table-container{background:#faf3e6;border-color:var(--paper-line);min-height:120px}
 .history-table th{background:#eee2cc;color:var(--paper-muted);border-color:var(--paper-line)}
 .history-table td{border-color:var(--paper-line)}.col-idx,.empty-hint,.nav-step-text{color:var(--paper-muted)}

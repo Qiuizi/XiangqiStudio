@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chooseGomokuMove, GOMOKU_SIZE, newGomoku, playGomoku, type GomokuState,
+  analyzeGomoku, chooseGomokuMove, GOMOKU_SIZE, newGomoku, playGomoku, type GomokuState,
 } from '../src/core/gomoku';
 
 function play(moves: readonly (readonly [number, number])[], start = newGomoku()) {
@@ -64,5 +64,18 @@ describe('freestyle gomoku', () => {
     const whiteToMove: GomokuState = { ...both, turn: 2 };
     expect(chooseGomokuMove(whiteToMove)).toEqual({ x: 4, y: 6 });
     expect(playGomoku(whiteToMove, 4, 6)?.winner).toBe(2);
+  });
+});
+
+describe('gomoku candidate analysis', () => {
+  it('ranks the only legal tactical defense first without mutating the input', () => {
+    const position = play([[0, 0], [0, 4], [1, 0], [2, 4], [2, 0], [4, 4], [3, 0]]);
+    const before = JSON.stringify(position);
+    const candidates = analyzeGomoku(position);
+    expect(candidates[0]).toEqual({ x: 4, y: 0, score: expect.any(Number) });
+    expect(candidates.every(({ x, y }, i) =>
+      position.grid[y][x] === 0 && (i === 0 || candidates[i - 1].score >= candidates[i].score))).toBe(true);
+    expect(JSON.stringify(position)).toBe(before);
+    expect(position.history.at(-1)).toEqual(position.lastMove);
   });
 });

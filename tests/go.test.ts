@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseGoMove, groupAt, newGo, passGo, playGo, scoreGo, type GoState } from '../src/core/go';
+import { analyzeGo, chooseGoMove, groupAt, newGo, passGo, playGo, scoreGo, type GoState } from '../src/core/go';
 
 function moves(seq: [number, number][], state = newGo()): GoState {
   for (const [x, y] of seq) {
@@ -89,9 +89,21 @@ describe('Go rules', () => {
   it('produces deterministic, legal bot moves and takes an immediate two-stone capture', () => {
     const board = moves([[0, 1], [0, 0], [2, 0], [1, 0]]);
     expect(chooseGoMove(board)).toEqual({ x: 1, y: 1 });
+    const candidates = analyzeGo(board, 3);
+    expect(candidates).toHaveLength(3);
+    expect(candidates[0]).toMatchObject({ x: 1, y: 1, captured: 2 });
+    expect(candidates.every(({ x, y }, i) => playGo(board, x, y) && (i === 0 || candidates[i].score <= candidates[i - 1].score))).toBe(true);
     const large = newGo(19);
     const move = chooseGoMove(large)!;
     expect(move).toEqual(chooseGoMove(large));
     expect(playGo(large, move.x, move.y)).not.toBeNull();
+  });
+
+  it('retains the real move order including passes for external analysis', () => {
+    const one = moves([[2, 2]]);
+    const two = passGo(one)!;
+    const three = moves([[5, 5]], two);
+    expect(three.moves).toEqual([{ x: 2, y: 2 }, null, { x: 5, y: 5 }]);
+    expect(one.moves).toEqual([{ x: 2, y: 2 }]);
   });
 });

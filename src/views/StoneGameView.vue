@@ -14,6 +14,7 @@
               :data-point="`${p.x},${p.y}`" :tabindex="focusIndex===p.index ? 0 : -1"
               :aria-label="`${labelPoint(p.x,p.y)} ${p.color ? p.color===1 ? '黑子' : '白子' : '空点'}${dead.has(p.index) ? '，死子' : ''}`"
               :aria-disabled="!canPress(p.color)" @focus="focusIndex=p.index" @click="onPoint(p.x,p.y)">
+              <span v-if="candidateRank.has(p.index) && !p.color" class="candidate" aria-hidden="true">{{ candidateRank.get(p.index) }}</span>
               <span v-if="p.color" class="stone" :class="[p.color===1 ? 'black' : 'white', {dead: dead.has(p.index)}]"></span>
             </button>
           </div>
@@ -21,7 +22,8 @@
         <div class="actions">
           <button type="button" :disabled="!records.length" @click="undo">悔棋</button>
           <button v-if="isGo" type="button" :disabled="!canPlay" @click="playPass">停一手</button>
-          <button type="button" @click="startOver">新局</button>
+          <button class="new-game" type="button" @click="startOver">新局</button>
+          <button type="button" :disabled="busy || state.winner !== null" @click="analysisBusy ? clearAnalysis() : analyze()">{{ analysisBusy ? '停止分析' : '分析局面' }}</button>
         </div>
       </div>
 
@@ -41,6 +43,39 @@
           <label>对局模式<select aria-label="对局模式" v-model="mode" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
           <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
         </div>
+        <details class="engine-controls" open>
+          <summary>引擎</summary>
+          <label>分析及人机来源<select v-model="engine" aria-label="引擎来源" @change="changeEngine">
+            <option value="builtIn">{{ isGo ? '内置围棋（启发式）' : '内置五子棋' }}</option>
+            <option v-if="desktop && !isGo" value="rapfi">Rapfi（本地程序）</option>
+            <option v-if="desktop && isGo" value="katago">KataGo（本地程序）</option>
+            <option v-if="webRapfiReady" value="wasmRapfi">Rapfi（浏览器）</option>
+          </select></label>
+          <details v-if="!desktop && !isGo && !webRapfiReady" class="external">
+            <summary>自托管 Rapfi</summary>
+            <button type="button" :disabled="checkingRapfi" @click="checkRapfi">{{ checkingRapfi ? '正在检查' : '检查本站是否安装 Rapfi' }}</button>
+          </details>
+          <template v-if="engine==='rapfi' || engine==='katago'">
+            <label>{{ engine==='katago' ? 'KataGo' : 'Rapfi' }} 程序路径<input v-model.trim="files.executable" type="text" spellcheck="false" autocomplete="off"/></label>
+            <template v-if="engine==='katago'">
+              <label>模型文件路径<input v-model.trim="files.model" type="text" spellcheck="false" autocomplete="off"/></label>
+              <label>分析配置路径<input v-model.trim="files.config" type="text" spellcheck="false" autocomplete="off"/></label>
+            </template>
+            <button v-if="mode==='bot' && state.turn===2 && !busy" type="button" @click="requestBot">让电脑走棋</button>
+          </template>
+        </details>
+        <section v-if="analysisBusy || analysisRows.length || analysisMessage" class="analysis-results" aria-label="分析结果" aria-live="polite">
+          <h2>{{ engineNames[engine] }}</h2>
+          <p v-if="analysisBusy">正在分析当前局面…</p>
+          <p v-else-if="analysisMessage">{{ analysisMessage }}</p>
+          <ol v-if="analysisRows.length">
+            <li v-for="(r,i) in analysisRows" :key="i">
+              <span class="analysis-rank">{{ i+1 }}</span><strong>{{ r.x===null || r.y===null ? '停一手' : labelPoint(r.x,r.y) }}</strong>
+              <span v-if="engine==='katago' && r.winrate!==undefined">行棋方胜率 {{ (r.winrate*100).toFixed(1) }}% · {{ r.visits }} 次访问<span v-if="r.scoreLead!==undefined"> · 预计领先 {{ r.scoreLead.toFixed(1) }} 目</span></span>
+              <span v-else-if="r.score!==undefined">启发分 {{ r.score.toFixed(1) }}</span>
+            </li>
+          </ol>
+        </section>
         <div v-if="records.length" class="record">
           <h2>棋谱 <small>{{ records.length }} 手</small></h2>
           <ol ref="recordList">
@@ -52,11 +87,13 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
+import { isTauri } from '@tauri-apps/api/core';
 import { newGo, playGo, passGo, scoreGo, groupAt } from '../core/go';
 import { newGomoku, playGomoku } from '../core/gomoku';
 import { sound } from '../core/sound';
-import type { BotReply, BotRequest, StoneSession } from '../core/stoneBot.worker';
+import type { StoneCandidate, StoneSession } from '../core/stoneBot.worker';
+import { engineNames, runStoneAnalysis, runStoneMove, type EngineFiles, type StoneEngine } from '../core/stoneEngine';
 
 const props=defineProps<{kind:'go'|'gomoku'}>();
 const isGo=computed(()=>props.kind==='go');
@@ -75,7 +112,53 @@ const scoreConfirmed=ref(false);
 const notice=ref('');
 const busy=ref(false);
 const recordList=ref<HTMLOListElement>();
-let worker:Worker|null=null, id=0, active=true;
+const desktop=isTauri();
+const engine=ref<StoneEngine>('builtIn');
+const fileKey='xiangqistudio.engine-files.'+props.kind;
+function initialFiles():EngineFiles{
+  const empty={executable:'',model:'',config:''};
+  try{
+    const data=JSON.parse(localStorage.getItem(fileKey)||'null');
+    if(data && typeof data==='object') for(const key of Object.keys(empty) as (keyof EngineFiles)[]){
+      if(typeof data[key]==='string')empty[key]=data[key];
+    }
+  }catch{}
+  return empty;
+}
+const files=ref<EngineFiles>(initialFiles());
+const webRapfiReady=ref(false),checkingRapfi=ref(false);
+const analysisBusy=ref(false),analysisMessage=ref(''),analysisRows=shallowRef<StoneCandidate[]>([]);
+const candidateRank=computed(()=>new Map(analysisRows.value.flatMap((r,i)=>{
+  return i<3&&r.x!==null&&r.y!==null? [[r.y*size.value+r.x,i+1] as const]:[];
+})));
+let mover:AbortController|null=null, analysis:AbortController|null=null, active=true;
+watch(files, value=>{try{localStorage.setItem(fileKey,JSON.stringify(value));}catch{} clearAnalysis();}, {deep:true});
+watch(session,()=>clearAnalysis(),{flush:'sync'});
+async function checkRapfi(){
+  checkingRapfi.value=true;
+  try{
+    const {canUseRapfi}=await import('../core/gomokuRapfi');
+    webRapfiReady.value=await canUseRapfi();
+    notice.value=webRapfiReady.value?'本站已安装 Rapfi，可在引擎来源切换。':'本站没有部署 Rapfi 文件，仍可用内置引擎。';
+  }catch{notice.value='无法检查 Rapfi，仍可用内置引擎。';}
+  finally{checkingRapfi.value=false;}
+}
+function clearAnalysis(){
+  analysis?.abort();analysis=null;analysisBusy.value=false;analysisRows.value=[];analysisMessage.value='';
+}
+async function analyze(){
+  clearAnalysis();
+  if(busy.value || state.value.winner!==null)return;
+  const req=new AbortController();analysis=req;analysisBusy.value=true;
+  try{
+    const rows=await runStoneAnalysis(session.value,engine.value,{...files.value},req.signal);
+    if(analysis!==req || req.signal.aborted)return;
+    analysisRows.value=rows.filter(p=>p.x===null||p.y===null||state.value.grid[p.y]?.[p.x]===0);
+    if(!analysisRows.value.length)analysisMessage.value='引擎未返回可显示的着法。';
+  }catch(e){if(analysis===req&&!req.signal.aborted)analysisMessage.value=String(e).replace(/^Error: /,'');}
+  finally{if(analysis===req){analysis=null;analysisBusy.value=false;}}
+}
+function changeEngine(){cancelBot();clearAnalysis();notice.value='';requestBot();}
 const canPlay=computed(()=>state.value.winner===null && !busy.value && (mode.value==='local'||state.value.turn===1));
 const score=computed(()=>{
   const s=session.value;
@@ -143,24 +226,22 @@ function pass(){
   if(next)commit({kind:'go',game:next},'停一手',next.winner===null?'move':'end');
 }
 function playPass(){if(canPlay.value){pass();requestBot();}}
-function cancelBot(){ id++;worker?.terminate();worker=null;busy.value=false; }
-function requestBot(){
+function cancelBot(){ mover?.abort();mover=null;busy.value=false; }
+async function requestBot(){
   if(!active||busy.value||mode.value!=='bot'||state.value.turn!==2||state.value.winner!==null)return;
-  const requestId=++id;
-  busy.value=true;
-  const fail=()=>{if(requestId!==id)return;cancelBot();mode.value='local';notice.value='电脑未能走棋，已切回同屏对弈。';};
-  try {
-    worker??=new Worker(new URL('../core/stoneBot.worker.ts',import.meta.url),{type:'module'});
-    worker.onerror=fail;
-    worker.onmessage=(event:MessageEvent<BotReply>)=>{
-      if(event.data.id!==id)return;
-      busy.value=false;
-      if(event.data.failed){fail();return;}
-      if(event.data.move){if(!place(event.data.move.x,event.data.move.y))fail();}
-      else if(isGo.value)pass();else fail();
-    };
-    worker.postMessage({id:requestId,session:session.value} satisfies BotRequest);
-  } catch {fail();}
+  clearAnalysis();
+  const req=new AbortController();mover=req;busy.value=true;
+  try{
+    const move=await runStoneMove(session.value,engine.value,{...files.value},req.signal);
+    if(mover!==req || req.signal.aborted)return;
+    if(move){if(!place(move.x,move.y))throw new Error('引擎返回的落子不合法。');}
+    else if(isGo.value)pass();
+    else throw new Error('引擎未返回走法。');
+  }catch(e){
+    if(mover!==req || req.signal.aborted)return;
+    mode.value='local';
+    notice.value=String(e).replace(/^Error: /,'')+' 已切回同屏。';
+  }finally{if(mover===req){mover=null;busy.value=false;}}
 }
 function undo(){
   if(!history.value.length)return;
@@ -181,7 +262,7 @@ function restart(){
   focusIndex.value=Math.floor(size.value*size.value/2);sound.play('begin');
 }
 function startOver(){if(!records.value.length||window.confirm('确定清空当前棋局，开始新局？'))restart();}
-function changeMode(){cancelBot();notice.value='';requestBot();}
+function changeMode(){cancelBot();clearAnalysis();notice.value='';requestBot();}
 function navigate(e:KeyboardEvent){
   const deltas:Record<string,readonly [number,number]>={ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowRight:[1,0],ArrowDown:[0,1]};
   const delta=deltas[e.key];if(!delta)return;
@@ -190,8 +271,8 @@ function navigate(e:KeyboardEvent){
   (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-point="${x},${y}"]`)?.focus();
 }
 onActivated(()=>{active=true;requestBot();});
-onDeactivated(()=>{active=false;cancelBot();});
-onBeforeUnmount(cancelBot);
+onDeactivated(()=>{active=false;cancelBot();clearAnalysis();});
+onBeforeUnmount(()=>{cancelBot();clearAnalysis();});
 </script>
 <style scoped>
 .stone-view{flex:1;min-width:0;overflow:auto;color:var(--paper-ink);color-scheme:light;background:var(--paper)}
@@ -207,11 +288,23 @@ onBeforeUnmount(cancelBot);
 .stone.dead{opacity:.36}
 .winning .stone{outline:2px solid #9e352a;outline-offset:-1px}.latest .stone{animation:place .15s ease-out}.latest:after{content:'';position:absolute;width:17%;aspect-ratio:1;border-radius:50%;background:#d85b43;pointer-events:none}
 @keyframes place{from{transform:scale(.80)}to{transform:scale(1)}}@media(prefers-reduced-motion:reduce){.latest .stone{animation:none}}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.actions button,.result button,select{border:1px solid var(--paper-line);background:var(--paper-surface);color:var(--paper-ink);border-radius:3px;padding:6px 12px;font:inherit}.actions button,.result button{cursor:pointer}.actions button:last-child{color:white;background:var(--paper-accent);border-color:var(--paper-accent)}button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.actions button,.result button,select{border:1px solid var(--paper-line);background:var(--paper-surface);color:var(--paper-ink);border-radius:3px;padding:6px 12px;font:inherit}.actions button,.result button{cursor:pointer}.actions .new-game{color:white;background:var(--paper-accent);border-color:var(--paper-accent)}button:disabled{opacity:.5;cursor:not-allowed}
 .hero h1{font:var(--section-title);letter-spacing:-.025em;margin:0 0 3px}
 .result p,.result small{color:var(--paper-muted);font-size:13px}
 .status,.config,.record,.result{border-top:1px solid var(--paper-line);padding-top:13px;margin-top:14px}.status strong{display:block;font:650 18px var(--ui-font);margin:4px 0}.status span,.config label{display:block;color:var(--paper-muted);font-size:12px}.notice{margin-top:6px;color:var(--paper-accent)!important}
 .result strong,.result small{display:block}.config{display:flex;gap:8px;flex-wrap:wrap}.config label{display:grid;gap:3px}
 .record h2{font:650 16px var(--ui-font);margin:0}.record small{font:11px ui-monospace,monospace;color:var(--paper-muted)}.record ol{list-style:none;padding:0;margin:5px 0;max-height:128px;overflow:auto}.record li{display:grid;grid-template-columns:38px 40px 1fr;gap:8px;padding:3px 1px;border-bottom:1px solid var(--paper-line);font-size:13px}
 @media(max-width:670px){.folio{display:flex;flex-direction:column;gap:14px}.board-leaf,.notes{width:100%}.hero h1{font-size:27px}}
+
+.candidate{display:grid;place-items:center;width:68%;aspect-ratio:1;border-radius:50%;background:#365b4b;color:white;font-size:clamp(8px,1.1vw,12px);position:absolute;pointer-events:none;box-shadow:0 0 0 1px #fff4}
+.point:has(.candidate)::before{display:none}
+.engine-controls,.analysis-results{border-top:1px solid var(--paper-line);padding-top:13px;margin-top:14px;min-width:0}
+.engine-controls summary{font-weight:650;cursor:pointer}
+.engine-controls label{display:grid;gap:3px;font-size:13px;color:var(--paper-muted);margin-top:7px}
+.engine-controls input,.engine-controls button{min-width:0;border:1px solid var(--paper-line);background:var(--paper-surface);color:var(--paper-ink);border-radius:4px;padding:6px 9px;font:inherit}
+.engine-controls button{margin-top:6px;cursor:pointer}.external{margin-top:7px;font-size:13px}
+.analysis-results h2{font-size:16px;margin:0 0 6px}.analysis-results p{margin:0;font-size:13px}
+.analysis-results ol{list-style:none;padding:0;margin:0}
+.analysis-results li{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--paper-line);padding:5px 0;font-size:13px}
+.analysis-rank{display:grid;place-items:center;width:19px;height:19px;background:var(--paper-accent);color:white;border-radius:50%;font-size:11px;flex:none}
 </style>

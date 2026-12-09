@@ -8,6 +8,7 @@ export interface GomokuState {
   turn: GomokuSide;
   winner: GomokuStone | null;
   lastMove: GomokuPoint | null;
+  history: readonly GomokuPoint[];
   moveCount: number;
   winningLine: GomokuPoint[];
 }
@@ -20,6 +21,7 @@ export function newGomoku(): GomokuState {
     turn: 1,
     winner: null,
     lastMove: null,
+    history: [],
     moveCount: 0,
     winningLine: [],
   };
@@ -69,7 +71,7 @@ export function playGomoku(state: GomokuState, x: number, y: number): GomokuStat
     : moveCount === GOMOKU_SIZE ** 2 ? 0 : null;
   return {
     grid, turn: winner === null ? other(state.turn) : state.turn,
-    winner, lastMove: { x, y }, moveCount, winningLine,
+    winner, lastMove: { x, y }, history: [...state.history, { x, y }], moveCount, winningLine,
   };
 }
 
@@ -113,29 +115,62 @@ function scoreMove(grid: GomokuStone[][], x: number, y: number, side: GomokuSide
   return { win: false, rating: rating + Math.max(0, forcing - 1) * 420 };
 }
 
-/** Single-ply pattern player, with a guaranteed win or single-threat defense if available. */
-export function chooseGomokuMove(state: GomokuState): GomokuPoint | null {
-  if (state.winner !== null) return null;
-  const mid = (GOMOKU_SIZE - 1) / 2;
-  if (state.moveCount === 0) return { x: mid, y: mid };
+export type GomokuCandidate = GomokuPoint & { score: number };
 
-  let choice: GomokuPoint | null = null;
-  let best = -Infinity;
+const WIN_SCORE = 1_000_000;
+const CANDIDATE_LIMIT = 12;
+
+function compareCandidates(a: GomokuCandidate, b: GomokuCandidate) {
+  return b.score - a.score || a.y - b.y || a.x - b.x;
+}
+
+/** Heuristic scores from the side to move. Search the strongest replies on a shortlist;
+ * scores rank candidates and are intentionally not probabilities or external-engine evaluations.
+ */
+export function analyzeGomoku(state: GomokuState): GomokuCandidate[] {
+  if (state.winner !== null) return [];
+  const mid = (GOMOKU_SIZE - 1) / 2;
+  if (state.moveCount === 0) return [{ x: mid, y: mid, score: 0 }];
+
+  const candidates: GomokuCandidate[] = [];
   const opponent = other(state.turn);
+  const grid = state.grid.map(row => row.slice());
+  const empty: GomokuPoint[] = [];
   for (let y = 0; y < GOMOKU_SIZE; y++) {
     for (let x = 0; x < GOMOKU_SIZE; x++) {
-      if (state.grid[y][x] !== 0) continue;
-      const attacking = scoreMove(state.grid, x, y, state.turn);
-      if (attacking.win) return { x, y };
-      const defending = scoreMove(state.grid, x, y, opponent);
+      if (grid[y][x] !== 0) continue;
+      empty.push({ x, y });
+      const attacking = scoreMove(grid, x, y, state.turn);
+      const defending = scoreMove(grid, x, y, opponent);
       const centrality = -(Math.abs(x - mid) + Math.abs(y - mid)) * 0.025;
-      const value = (defending.win ? 1_000_000 : 0) +
-        attacking.rating + defending.rating * 0.9 + centrality;
-      if (value > best) {
-        best = value;
-        choice = { x, y };
-      }
+      const score = attacking.win ? WIN_SCORE :
+        (defending.win ? WIN_SCORE / 2 : 0) + attacking.rating + defending.rating * 0.9 + centrality;
+      candidates.push({ x, y, score });
     }
   }
-  return choice;
+
+  candidates.sort(compareCandidates);
+  const shortlist = candidates.slice(0, CANDIDATE_LIMIT);
+  for (const move of shortlist) {
+    if (move.score === WIN_SCORE) continue;
+    grid[move.y][move.x] = state.turn;
+    let worstReply = 0;
+    for (const { x, y } of empty) {
+      if (grid[y][x] !== 0) continue;
+      const reply = scoreMove(grid, x, y, opponent);
+      if (reply.win) {
+        worstReply = WIN_SCORE;
+        break;
+      }
+      worstReply = Math.max(worstReply, reply.rating);
+    }
+    grid[move.y][move.x] = 0;
+    move.score -= worstReply === WIN_SCORE ? WIN_SCORE : worstReply * 0.72;
+  }
+  return shortlist.sort(compareCandidates);
+}
+
+export function chooseGomokuMove(state: GomokuState): GomokuPoint | null {
+  const first = analyzeGomoku(state)[0];
+  return first ? { x: first.x, y: first.y } : null;
 }

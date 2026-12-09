@@ -1,0 +1,329 @@
+// The optional KataGo engine runs locally via its documented JSON Analysis API.
+// Separate service: never sends commands into a Pikafish or Stockfish process.
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::Command,
+    sync::{oneshot, Mutex},
+    time::timeout,
+};
+
+const QUERY_ID: &str = "xiangqistudio";
+const FILE_LIMIT: u64 = 2 * 1024 * 1024;
+const MAX_STDERR: usize = 2 * 1024;
+const COLS: &[u8] = b"ABCDEFGHJKLMNOPQRST";
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct GoPoint {
+    pub x: u8,
+    pub y: u8,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KataGoCandidate {
+    pub x: Option<u8>,
+    pub y: Option<u8>,
+    pub visits: u32,
+    pub winrate: f64,
+    pub score_lead: f64,
+    pub variation: Vec<Option<GoPoint>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KataGoAnalysis {
+    pub candidates: Vec<KataGoCandidate>,
+    pub root_winrate: f64,
+    pub root_score_lead: f64,
+}
+
+type ActiveSearch = Option<(u64, Option<oneshot::Sender<()>>)>;
+#[derive(Clone, Default)]
+pub struct KataGoService {
+    active: Arc<Mutex<ActiveSearch>>,
+}
+
+impl KataGoService {
+    pub async fn cancel(&self, request_id: Option<u64>) {
+        if let Some((id, tx)) = self.active.lock().await.as_mut() {
+            if request_id.is_none() || request_id == Some(*id) {
+                if let Some(tx) = tx.take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn analyze(
+        &self,
+        engine_path: String,
+        model_path: String,
+        config_path: String,
+        board_size: u8,
+        moves: Vec<Option<GoPoint>>,
+        max_visits: u32,
+        request_id: u64,
+    ) -> Result<KataGoAnalysis, String> {
+        let query = make_query(board_size, &moves, max_visits)?;
+        let engine = file_path(engine_path, "KataGo 可执行文件")?;
+        #[cfg(windows)]
+        if !engine.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+            return Err("Windows 请选择解压后的 KataGo .exe 文件。".into());
+        }
+        let model = file_path(model_path, "KataGo 模型权重")?;
+        let model_name = model.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !model_name.ends_with(".bin.gz") && !model_name.ends_with(".txt.gz") {
+            return Err("请选择 KataGo 模型权重（.bin.gz 或 .txt.gz）。".into());
+        }
+        let config = file_path(config_path, "KataGo 分析配置")?;
+        if !config.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cfg")) {
+            return Err("请选择 KataGo 的 analysis_example.cfg 或其他分析模式 .cfg。".into());
+        }
+
+        let (tx, mut rx) = oneshot::channel();
+        {
+            let mut active = self.active.lock().await;
+            if active.is_some() {
+                return Err("上一次 KataGo 分析还未结束。".into());
+            }
+            *active = Some((request_id, Some(tx)));
+        }
+        let result = tokio::select! {
+            _ = &mut rx => Err("KataGo 分析已取消。".into()),
+            result = timeout(Duration::from_secs(45), run(engine, model, config, query, board_size, moves.len())) => {
+                result.unwrap_or_else(|_| Err("KataGo 启动或分析超时。可尝试较小模型、降低访问数；首次 OpenCL 调优也可能较慢。".into()))
+            }
+        };
+        *self.active.lock().await = None;
+        result
+    }
+}
+
+fn file_path(value: String, label: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(value.trim());
+    if !path.is_absolute() || !path.is_file() {
+        return Err(format!("请选择已解压的{label}（现有文件的绝对路径）。"));
+    }
+    Ok(path)
+}
+
+fn to_vertex(point: Option<GoPoint>, size: u8) -> Result<String, String> {
+    match point {
+        None => Ok("pass".into()),
+        Some(p) if p.x < size && p.y < size => Ok(format!("{}{}", COLS[p.x as usize] as char, size - p.y)),
+        _ => Err("围棋棋谱包含越界坐标。".into()),
+    }
+}
+
+fn from_vertex(vertex: &str, size: u8) -> Result<Option<GoPoint>, String> {
+    if vertex.eq_ignore_ascii_case("pass") {
+        return Ok(None);
+    }
+    let invalid = || format!("KataGo 返回无效坐标：{}", vertex.chars().take(24).collect::<String>());
+    let (col, row) = vertex.as_bytes().split_first().ok_or_else(invalid)?;
+    let x = COLS.iter().position(|&l| l == col.to_ascii_uppercase()).ok_or_else(invalid)? as u8;
+    let row: u8 = std::str::from_utf8(row).ok().and_then(|r| r.parse().ok()).ok_or_else(invalid)?;
+    if x >= size || row == 0 || row > size {
+        return Err(invalid());
+    }
+    Ok(Some(GoPoint { x, y: size - row }))
+}
+
+fn make_query(size: u8, moves: &[Option<GoPoint>], max_visits: u32) -> Result<String, String> {
+    if !matches!(size, 9 | 13 | 19) || moves.len() > 2048 || !(2..=512).contains(&max_visits) {
+        return Err("KataGo 仅支持当前应用的 9/13/19 路、至多 2048 手、2–512 次访问。".into());
+    }
+    if moves.windows(2).any(|w| w[0].is_none() && w[1].is_none()) {
+        return Err("连续两次停着后已终局，无需分析行棋。".into());
+    }
+    let turns = moves.iter().enumerate().map(|(i, &p)| {
+        Ok((if i % 2 == 0 { "B" } else { "W" }, to_vertex(p, size)?))
+    }).collect::<Result<Vec<_>, String>>()?;
+    // This explicit rule object matches the app: positional superko, area, no suicide, unchanged komi.
+    let query = json!({
+        "id": QUERY_ID,
+        "initialPlayer": "B",
+        "moves": turns,
+        "rules": {"ko": "POSITIONAL", "scoring": "AREA", "tax": "NONE", "suicide": false,
+                  "hasButton": false, "whiteHandicapBonus": "0", "friendlyPassOk": false},
+        "komi": 7.5, "boardXSize": size, "boardYSize": size, "maxVisits": max_visits,
+        "analysisPVLen": 8, "overrideSettings": { "ignorePreRootHistory": false },
+    });
+    Ok(format!("{query}\n"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawAnalysis {
+    root_info: RawRoot,
+    move_infos: Vec<RawCandidate>,
+    turn_number: usize,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRoot {
+    current_player: String,
+    winrate: f64,
+    score_lead: f64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawCandidate {
+    r#move: String,
+    order: u32,
+    visits: u32,
+    winrate: f64,
+    score_lead: f64,
+    #[serde(default)]
+    pv: Vec<String>,
+}
+
+fn parse_message(line: &[u8], size: u8, ply: usize) -> Result<Option<KataGoAnalysis>, String> {
+    let message: Value = match serde_json::from_slice(line) {
+        Ok(message) => message,
+        Err(_) => return Ok(None), // Builds can print non-protocol startup text.
+    };
+    if message["id"].as_str() != Some(QUERY_ID) {
+        return Ok(None);
+    }
+    if let Some(err) = message["error"].as_str() {
+        return Err(format!("KataGo 拒绝局面：{}", err.chars().take(320).collect::<String>()));
+    }
+    if message.get("warning").is_some() && message.get("moveInfos").is_none() {
+        return Ok(None);
+    }
+    if message["isDuringSearch"].as_bool() == Some(true) {
+        return Ok(None);
+    }
+    let mut raw: RawAnalysis = serde_json::from_value(message).map_err(|e| format!("KataGo 分析应答无法读取：{e}"))?;
+    let black = ply % 2 == 0;
+    if raw.turn_number != ply || raw.root_info.current_player != if black { "B" } else { "W" } {
+        return Err("KataGo 返回了不同的分析回合。".into());
+    }
+    // Command forces BLACK reporting; convert it consistently for both root and all candidates.
+    let perspective = |p: f64, lead: f64| -> Result<(f64, f64), String> {
+        if !(0.0..=1.0).contains(&p) || !lead.is_finite() {
+            return Err("KataGo 返回了无效估值。".into());
+        }
+        Ok(if black { (p, lead) } else { (1.0 - p, -lead) })
+    };
+    let (root_winrate, root_score_lead) = perspective(raw.root_info.winrate, raw.root_info.score_lead)?;
+    raw.move_infos.sort_by_key(|m| m.order);
+    let candidates = raw.move_infos.into_iter().take(5).map(|m| {
+        let point = from_vertex(&m.r#move, size)?;
+        let (winrate, score_lead) = perspective(m.winrate, m.score_lead)?;
+        let variation = m.pv.iter().take(10).map(|s| from_vertex(s, size)).collect::<Result<Vec<_>, _>>()?;
+        Ok(KataGoCandidate { x: point.map(|p| p.x), y: point.map(|p| p.y),
+            visits: m.visits, winrate, score_lead, variation })
+    }).collect::<Result<Vec<_>, String>>()?;
+    if candidates.is_empty() {
+        return Err("KataGo 没有返回候选点。".into());
+    }
+    Ok(Some(KataGoAnalysis { candidates, root_winrate, root_score_lead }))
+}
+
+async fn run(engine: PathBuf, model: PathBuf, config: PathBuf, query: String, size: u8, ply: usize)
+    -> Result<KataGoAnalysis, String>
+{
+    let mut command = Command::new(&engine);
+    command.arg("analysis").arg("-model").arg(model).arg("-config").arg(config)
+        .args(["-override-config",
+            "reportAnalysisWinratesAs=BLACK,numAnalysisThreads=1,numSearchThreadsPerAnalysisThread=2,nnCacheSizePowerOfTwo=16,nnMutexPoolSizePowerOfTwo=12,nnMaxBatchSize=2,logDir=,logDirDated=,logFile="])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    if let Some(dir) = engine.parent() { command.current_dir(dir); }
+    #[cfg(windows)]
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    let mut child = command.spawn().map_err(|e| format!("无法启动 KataGo：{e}"))?;
+    let mut stdin = child.stdin.take().ok_or("无法打开 KataGo 输入。")?;
+    let mut stdout = BufReader::new(child.stdout.take().ok_or("无法打开 KataGo 输出。")?.take(FILE_LIMIT + 1));
+    let mut stderr = child.stderr.take().ok_or("无法打开 KataGo 日志。")?;
+    let stderr_task = tokio::spawn(async move {
+        let mut tail = Vec::<u8>::new();
+        let mut buf = [0u8; MAX_STDERR];
+        while let Ok(n) = stderr.read(&mut buf).await {
+            if n == 0 { break; }
+            tail.extend_from_slice(&buf[..n]);
+            if tail.len() > MAX_STDERR { tail.drain(..tail.len() - MAX_STDERR); }
+        }
+        tail
+    });
+    stdin.write_all(query.as_bytes()).await.map_err(|e| format!("写入 KataGo 失败：{e}"))?;
+    // Closing stdin flushes this one-query Analysis instance and lets it shut down cleanly.
+    drop(stdin);
+    let mut line = Vec::new();
+    let mut total = 0;
+    loop {
+        let bytes = stdout.read_until(b'\n', &mut line).await.map_err(|e| format!("读取 KataGo 失败：{e}"))?;
+        total += bytes;
+        if total > FILE_LIMIT as usize { return Err("KataGo 的应答超出大小上限。".into()); }
+        if bytes == 0 { break; }
+        if let Some(result) = parse_message(&line, size, ply)? { return Ok(result); }
+        line.clear();
+    }
+    // Include a short diagnostics tail, not unbounded process log output.
+    let tail = stderr_task.await.unwrap_or_default();
+    let tail = String::from_utf8_lossy(&tail);
+    let reason = tail.lines().rev().find(|line| !line.trim().is_empty())
+        .unwrap_or("无错误详情").chars().take(260).collect::<String>();
+    Err(format!("KataGo 未返回分析。请检查引擎、模型和分析配置是否匹配。{reason}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coordinates_omit_i_and_flip_row_origin() {
+        for size in [9, 13, 19] {
+            for y in 0..size {
+                for x in 0..size {
+                    let p = Some(GoPoint { x, y });
+                    let vertex = to_vertex(p, size).unwrap();
+                    assert!(!vertex.contains('I'));
+                    assert_eq!(from_vertex(&vertex, size).unwrap(), p);
+                }
+            }
+        }
+        assert_eq!(from_vertex("pass", 9).unwrap(), None);
+        assert!(from_vertex("I5", 9).is_err());
+        assert!(from_vertex("J10", 9).is_err());
+    }
+
+    #[test]
+    fn query_carries_actual_history_rules_and_bounds() {
+        let q: Value = serde_json::from_str(&make_query(
+            9, &[Some(GoPoint { x: 3, y: 5 }), None], 32,
+        ).unwrap()).unwrap();
+        assert_eq!(q["moves"], json!([["B", "D4"], ["W", "pass"]]));
+        assert_eq!(q["rules"]["ko"], "POSITIONAL");
+        assert_eq!(q["komi"], 7.5);
+        assert!(make_query(17, &[], 32).is_err());
+        assert!(make_query(19, &[], 1024).is_err());
+        assert!(make_query(19, &[None, None], 20).is_err());
+    }
+
+    #[test]
+    fn final_report_translates_passes_orders_and_white_perspective() {
+        let raw = json!({
+            "id": QUERY_ID, "turnNumber": 1, "isDuringSearch": false,
+            "rootInfo": {"currentPlayer": "W", "winrate": 0.25, "scoreLead": -4.0},
+            "moveInfos": [
+                {"move": "pass", "order": 1, "visits": 2, "winrate": 0.5, "scoreLead": 0.5},
+                {"move": "J9", "order": 0, "visits": 25, "winrate": 0.2, "scoreLead": -5.0, "pv": ["J9", "pass"]},
+            ],
+        });
+        let r = parse_message(&serde_json::to_vec(&raw).unwrap(), 9, 1).unwrap().unwrap();
+        assert_eq!(r.root_winrate, 0.75);
+        assert_eq!(r.root_score_lead, 4.0);
+        assert_eq!(r.candidates[0].winrate, 0.8);
+        assert_eq!(r.candidates[0].x, Some(8));
+        assert_eq!(r.candidates[0].variation, vec![Some(GoPoint { x: 8, y: 0 }), None]);
+        assert_eq!(r.candidates[1].x, None);
+        assert_eq!(r.candidates[1].score_lead, -0.5);
+        assert!(parse_message(&serde_json::to_vec(&raw).unwrap(), 9, 2).is_err());
+    }
+}

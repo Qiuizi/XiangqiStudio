@@ -1,10 +1,12 @@
 mod engine;
+mod katago;
+mod rapfi;
 mod western_chess;
 
 use engine::{
     get_engine_options_internal, restart_engine_internal, search_position_internal,
-    set_engine_options_internal, start_engine_internal, stop_engine_internal,
-    stop_search_internal, EngineState, EngineStatusPayload, SharedEngine, UciOptionMeta,
+    set_engine_options_internal, start_engine_internal, stop_engine_internal, stop_search_internal,
+    EngineState, EngineStatusPayload, SharedEngine, UciOptionMeta,
 };
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -65,9 +67,7 @@ async fn get_engine_status(
 }
 
 #[tauri::command]
-async fn get_engine_options(
-    state: State<'_, SharedEngine>,
-) -> Result<Vec<UciOptionMeta>, String> {
+async fn get_engine_options(state: State<'_, SharedEngine>) -> Result<Vec<UciOptionMeta>, String> {
     get_engine_options_internal(state.inner().clone()).await
 }
 
@@ -108,6 +108,58 @@ async fn chess_stop_stockfish(
     Ok(())
 }
 
+#[tauri::command]
+async fn rapfi_move(
+    state: State<'_, rapfi::RapfiService>,
+    executable: String,
+    moves: Vec<rapfi::RapfiPoint>,
+    request_id: u64,
+) -> Result<rapfi::RapfiPoint, String> {
+    state.best_move(executable, moves, request_id).await
+}
+
+#[tauri::command]
+async fn rapfi_cancel(
+    state: State<'_, rapfi::RapfiService>,
+    request_id: Option<u64>,
+) -> Result<(), String> {
+    state.cancel(request_id).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn katago_analyze(
+    state: State<'_, katago::KataGoService>,
+    engine_path: String,
+    model_path: String,
+    config_path: String,
+    board_size: u8,
+    moves: Vec<Option<katago::GoPoint>>,
+    max_visits: u32,
+    request_id: u64,
+) -> Result<katago::KataGoAnalysis, String> {
+    state
+        .analyze(
+            engine_path,
+            model_path,
+            config_path,
+            board_size,
+            moves,
+            max_visits,
+            request_id,
+        )
+        .await
+}
+
+#[tauri::command]
+async fn katago_cancel(
+    state: State<'_, katago::KataGoService>,
+    request_id: Option<u64>,
+) -> Result<(), String> {
+    state.cancel(request_id).await;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let engine_state: SharedEngine = Arc::new(Mutex::new(EngineState::new()));
@@ -116,10 +168,17 @@ pub fn run() {
     let chess_engine = western_chess::StockfishService::default();
     let chess_engine_exit = chess_engine.clone();
 
+    let rapfi_engine = rapfi::RapfiService::default();
+    let go_engine = katago::KataGoService::default();
+    let rapfi_exit = rapfi_engine.clone();
+    let go_exit = go_engine.clone();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(engine_state)
         .manage(chess_engine)
+        .manage(rapfi_engine)
+        .manage(go_engine)
         .invoke_handler(tauri::generate_handler![
             start_engine,
             search_position,
@@ -130,14 +189,22 @@ pub fn run() {
             set_engine_options,
             restart_engine,
             chess_stockfish_move,
-            chess_stop_stockfish
+            chess_stop_stockfish,
+            rapfi_move,
+            rapfi_cancel,
+            katago_analyze,
+            katago_cancel
         ])
         .on_window_event(move |_window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 // Ensure Pikafish child process is terminated when window closes
                 let state_clone = engine_state_exit.clone();
                 let chess_engine = chess_engine_exit.clone();
+                let rapfi_engine = rapfi_exit.clone();
+                let go_engine = go_exit.clone();
                 tauri::async_runtime::spawn(async move {
+                    rapfi_engine.cancel(None).await;
+                    go_engine.cancel(None).await;
                     chess_engine.cancel(None).await;
                     let _ = stop_engine_internal(state_clone).await;
                 });
