@@ -22,8 +22,8 @@ for(const [width,height] of [[1360,900],[390,844],[320,740]]){
     if(out) await board.screenshot({path:path.join(out,'中国象棋-棋盘实跑.png')});
     await p.screenshot({path:path.join(out,'中国象棋-桌面界面.png')});
   }else if(out&&width===390)await p.screenshot({path:path.join(out,'中国象棋-手机界面.png')});
-  await p.getByRole('button',{name:'走法指引',exact:true}).click();
-  assert(await p.locator('[data-move-guide="local"]').isVisible());
+  await p.getByRole('button',{name:'AI 提示',exact:true}).click();
+  await p.locator('[data-move-guide="local"]').waitFor();
   const sub=p.getByRole('navigation',{name:'中国象棋模式'});
   for(const mode of ['复盘','残局','对战']){
     await sub.getByRole('button',{name:mode,exact:true}).click();await p.locator('.board-stage').waitFor();

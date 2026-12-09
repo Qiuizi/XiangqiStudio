@@ -3,13 +3,13 @@ import { ref, computed, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { XiangqiBoard } from '../core/chess/board';
-import { chooseMoveGuide } from '../core/chess/moveGuide';
+import { formatEngineGuide, matchSearchLimits } from '../core/chess/moveGuide';
 import type { LocalAnalysisResult } from '../core/chess/localAnalysis';
 import type { LocalAnalysisRequest, LocalAnalysisResponse } from '../core/chess/localAnalysis.worker';
 import { sound } from '../core/sound';
 import { INITIAL_FEN, parseUciMove } from '../core/chess/fen';
 import { validatePositionBeforeEngine } from '../core/chess/validation';
-import type { PieceColor, PieceType, Position } from '../core/chess/types';
+import type { Move, PieceColor, PieceType, Position } from '../core/chess/types';
 import { useEngineSettingsStore, type UciOptionMeta } from './engineSettingsStore';
 
 export type GameMode = 'pve' | 'pvp' | 'study' | 'replay';
@@ -85,6 +85,26 @@ export const useGameStore = defineStore('game', () => {
   let browserAnalysisTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const moveGuideEnabled = ref(false);
+  const moveGuide = ref<Move | null>(null);
+  const moveGuideStatus = ref('');
+  let moveGuideFen: string | null = null;
+  let guideSearchId: number | null = null;
+  let guideTimeout: ReturnType<typeof setTimeout> | null = null;
+  let nativeCommands: Promise<unknown> = Promise.resolve();
+
+  // The native process has one UCI search slot. A delayed hint stop must never stop
+  // a newer opponent search, so serialize commands and guard queued starts by ID.
+  function queueNativeCommand<T>(operation: () => Promise<T>): Promise<T> {
+    const next = nativeCommands.then(operation);
+    nativeCommands = next.catch(() => {});
+    return next;
+  }
+
+  function clearGuideRequest() {
+    if (guideTimeout !== null) clearTimeout(guideTimeout);
+    guideTimeout = null;
+    guideSearchId = null;
+  }
 
   // AI & Analysis Watchdog Timers
   let aiWatchdogTimer: any = null;
@@ -173,14 +193,84 @@ export const useGameStore = defineStore('game', () => {
     return true; // replay
   });
 
-  const moveGuide = computed(() => {
-    if (!moveGuideEnabled.value || !isUserTurn.value) return null;
-    boardVersion.value;
-    return chooseMoveGuide(board.value, selectedPos.value);
-  });
+  function finishMoveGuide(uci?: string, error?: string) {
+    clearGuideRequest();
+    if (!moveGuideEnabled.value || moveGuideFen !== currentFen.value || !isUserTurn.value) return;
+    moveGuide.value = error ? null : formatEngineGuide(board.value, uci);
+    moveGuideStatus.value = moveGuide.value
+      ? `${analysisEngineName.value}推荐：${moveGuide.value.notation}`
+      : error || '引擎没有返回当前局面的合法建议。';
+  }
+
+  function cancelMoveGuide() {
+    if (guideSearchId !== null) {
+      clearGuideRequest();
+      if (isBrowserAnalysis) {
+        releaseBrowserWorker();
+        browserAnalysisStatus.value = "";
+      }
+      else if (isTauri()) void queueNativeCommand(() => invoke('stop_search')).catch(console.warn);
+    }
+    moveGuideEnabled.value = false;
+    moveGuide.value = null;
+    moveGuideStatus.value = '';
+    moveGuideFen = null;
+  }
+
+  // Include boardVersion so even a reset/undo that returns to the same FEN invalidates advice.
+  watch([boardVersion, gameMode, playerSide, studySubMode], cancelMoveGuide, { flush: 'sync' });
 
   function toggleMoveGuide() {
-    moveGuideEnabled.value = !moveGuideEnabled.value;
+    if (moveGuideEnabled.value) {
+      cancelMoveGuide();
+      return;
+    }
+    moveGuideEnabled.value = true;
+    moveGuideFen = currentFen.value;
+    moveGuideStatus.value = `${analysisEngineName.value}正在计算推荐走法…`;
+    if (!isUserTurn.value) {
+      moveGuideStatus.value = isEngineError.value ? '引擎未就绪，暂时无法给出建议。' : '请等待轮到你走棋。';
+      return;
+    }
+    if (board.value.isGameOver().isOver) {
+      moveGuideStatus.value = '对局已结束，没有可提示的走法。';
+      return;
+    }
+    const validation = validatePositionBeforeEngine(moveGuideFen);
+    if (!validation.valid) {
+      moveGuideStatus.value = `无法分析当前局面：${validation.reason}`;
+      return;
+    }
+    if (isBrowserAnalysis) {
+      startBrowserAnalysis(moveGuideFen, false, true);
+      return;
+    }
+    if (!isEngineReady.value || !isTauri()) {
+      moveGuideStatus.value = 'Pikafish 未就绪，暂时无法给出建议。';
+      return;
+    }
+
+    const fen = moveGuideFen;
+    const searchId = ++frontendSearchSeq;
+    guideSearchId = searchId;
+    const { searchType, limitValue, expectedTimeMs } = matchSearchLimits(useEngineSettingsStore());
+    // A hint replaces current continuous analysis, but never a live opponent turn.
+    clearAnalysisWatchdog();
+    currentSearchId.value = 0;
+    activeAnalysisFen.value = null;
+    isAnalyzing.value = false;
+    updateAiArrow(null, true);
+    guideTimeout = setTimeout(() => {
+      if (guideSearchId !== searchId) return;
+      void queueNativeCommand(() => invoke('stop_search')).catch(console.warn);
+      finishMoveGuide(undefined, '引擎提示超时，请重试。');
+    }, Math.max(8000, expectedTimeMs + 6000));
+    void queueNativeCommand(async () => {
+      if (guideSearchId !== searchId) return;
+      await invoke<number>('search_position', { searchId, fen, moves: [], searchType, limitValue, isAiMove: false });
+    }).catch(() => {
+      if (guideSearchId === searchId) finishMoveGuide(undefined, '引擎未能计算建议，请重试。');
+    });
   }
 
   // Stabilized recommended arrow state
@@ -314,6 +404,9 @@ export const useGameStore = defineStore('game', () => {
       });
 
       await listen<string>('engine-status', (e) => {
+        if (guideSearchId !== null && (e.payload === 'starting' || e.payload === 'stopped')) {
+          finishMoveGuide(undefined, 'Pikafish 尚未就绪，暂时无法给出建议。');
+        }
         if (e.payload === 'starting') {
           isEngineReady.value = false;
           isAiThinking.value = false;
@@ -456,6 +549,11 @@ export const useGameStore = defineStore('game', () => {
           return;
         }
 
+        if (guideSearchId === search_id) {
+          finishMoveGuide(bestmove);
+          return;
+        }
+
         // Live analysis candidate move
         if (!currentSearchId.value || (search_id && search_id !== currentSearchId.value)) {
           return;
@@ -529,7 +627,7 @@ export const useGameStore = defineStore('game', () => {
     updateAiArrow(lines[selectedMultiPv.value - 1]?.pv[0] ?? main.pv[0], true);
   }
 
-  function startBrowserAnalysis(fen: string, playMove = false) {
+  function startBrowserAnalysis(fen: string, playMove = false, guide = false) {
     cancelBrowserPositionAnalysis();
     const validation = validatePositionBeforeEngine(fen);
     if (!validation.valid) {
@@ -540,10 +638,11 @@ export const useGameStore = defineStore('game', () => {
     }
 
     const id = browserAnalysisRequest;
-    activeAnalysisFen.value = fen;
+    if (guide) guideSearchId = id;
+    else activeAnalysisFen.value = fen;
     isAiThinking.value = playMove;
-    isAnalyzing.value = !playMove;
-    isStudyAnalyzing.value = !playMove && gameMode.value === 'study' && studySubMode.value === 'manual';
+    isAnalyzing.value = !playMove && !guide;
+    isStudyAnalyzing.value = !playMove && !guide && gameMode.value === 'study' && studySubMode.value === 'manual';
     if (playMove) {
       isEngineError.value = false;
       engineErrorMsg.value = null;
@@ -556,6 +655,7 @@ export const useGameStore = defineStore('game', () => {
       isStudyAnalyzing.value = false;
       browserAnalysisStatus.value = message;
       if (playMove) handleAiFailure(message);
+      if (guide) finishMoveGuide(undefined, message);
     };
     try {
       browserAnalysisWorker = new Worker(new URL('../core/chess/localAnalysis.worker.ts', import.meta.url), { type: 'module' });
@@ -563,6 +663,14 @@ export const useGameStore = defineStore('game', () => {
         if (id !== browserAnalysisRequest || data.id !== id || currentFen.value !== fen) return;
         if (data.phase === 'error') {
           fail('浏览器分析未能完成，请重试。');
+          return;
+        }
+        if (guide) {
+          if (data.phase === 'done') {
+            releaseBrowserWorker();
+            browserAnalysisStatus.value = '';
+            finishMoveGuide(data.result.lines[0]?.pv[0]);
+          }
           return;
         }
         if (playMove) {
@@ -600,6 +708,10 @@ export const useGameStore = defineStore('game', () => {
 
   // Trigger search on current board position
   async function triggerAnalysis(isAiMoveRequest: boolean = false) {
+    if (guideSearchId !== null) {
+      if (!isAiMoveRequest) return;
+      cancelMoveGuide();
+    }
     const fen = board.value.getFen();
     if (isBrowserAnalysis) {
       if (!isAiThinking.value) startBrowserAnalysis(fen, isAiMoveRequest);
@@ -648,27 +760,14 @@ export const useGameStore = defineStore('game', () => {
       engineStatusText.value = '实时分析中...';
     }
 
+    let searchId = 0;
     try {
       let searchType: string;
       let limitValue: number | null = null;
       let expectedTimeMs = 2000;
 
       if (isAiMoveRequest) {
-        // Enforce: AI match search MUST NEVER be infinite!
-        searchType = engineSettings.matchSearchType;
-        if (searchType !== 'movetime' && searchType !== 'depth' && searchType !== 'nodes') {
-          searchType = 'movetime';
-        }
-        if (searchType === 'movetime') {
-          limitValue = Math.max(500, engineSettings.matchMovetimeMs || 1500);
-          expectedTimeMs = limitValue;
-        } else if (searchType === 'depth') {
-          limitValue = Math.max(1, engineSettings.matchDepth || 15);
-          expectedTimeMs = 12000;
-        } else if (searchType === 'nodes') {
-          limitValue = Math.max(10000, engineSettings.matchNodes || 200000);
-          expectedTimeMs = 12000;
-        }
+        ({ searchType, limitValue, expectedTimeMs } = matchSearchLimits(engineSettings));
       } else {
         searchType = engineSettings.analysisSearchType;
         if (searchType === 'infinite') limitValue = null;
@@ -679,7 +778,7 @@ export const useGameStore = defineStore('game', () => {
 
       // Pre-allocate search ID so activeAiSearchId & currentSearchId are registered
       // BEFORE invoke starts and BEFORE Pikafish begins streaming events!
-      const searchId = ++frontendSearchSeq;
+      searchId = ++frontendSearchSeq;
       currentSearchId.value = searchId;
       engineInfo.value.depth = 0;
       engineInfo.value.seldepth = undefined;
@@ -727,15 +826,14 @@ export const useGameStore = defineStore('game', () => {
       }
 
       console.log(`[AI Flow] invoke search_position: searchId=${searchId}, isAiMove=${isAiMoveRequest}, type=${searchType}, limit=${limitValue}, FEN='${fen}'`);
-      await invoke<number>('search_position', {
-        searchId,
-        fen,
-        moves: [],
-        searchType,
-        limitValue,
-        isAiMove: isAiMoveRequest,
+      await queueNativeCommand(async () => {
+        if (currentSearchId.value !== searchId || currentFen.value !== fen) return;
+        await invoke<number>('search_position', {
+          searchId, fen, moves: [], searchType, limitValue, isAiMove: isAiMoveRequest,
+        });
       });
     } catch (err: any) {
+      if (currentSearchId.value !== searchId) return;
       console.error('Search error:', err);
       clearAnalysisWatchdog();
       if (isAiMoveRequest) {
@@ -751,6 +849,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   async function stopAnalysis(forceStopAi: boolean = false) {
+    if (guideSearchId !== null) cancelMoveGuide();
     if (isBrowserAnalysis) {
       if (forceStopAi || !isAiThinking.value) cancelBrowserPositionAnalysis('分析已停止。');
       return;
@@ -776,7 +875,7 @@ export const useGameStore = defineStore('game', () => {
 
     if (!isTauri()) return;
     try {
-      await invoke('stop_search');
+      await queueNativeCommand(() => invoke('stop_search'));
     } catch (e) {
       console.warn('Stop search error:', e);
     }
@@ -1315,6 +1414,8 @@ export const useGameStore = defineStore('game', () => {
     moveGuideEnabled,
     moveGuide,
     toggleMoveGuide,
+    cancelMoveGuide,
+    moveGuideStatus,
 
     initEngine,
     selectSquare,

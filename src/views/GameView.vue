@@ -4,9 +4,9 @@
     <div class="move-guide">
       <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide()">
         <Lightbulb :size="15" aria-hidden="true" />
-        {{ gameStore.moveGuideEnabled ? '隐藏指引' : '走法指引' }}
+        {{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
       </button>
-      <p v-if="gameStore.moveGuideEnabled" role="status">{{ guideMessage }}</p>
+      <p v-if="gameStore.moveGuideEnabled" role="status">{{ gameStore.moveGuideStatus }}</p>
     </div>
 
     <!-- Left Column: Players and Match Controls (Top-aligned, Collapsible) -->
@@ -40,8 +40,8 @@
           :last-move="gameStore.lastMove"
           :in-check-king-pos="gameStore.inCheckKingPos"
           :flipped="gameStore.flipped"
-          :ai-arrow="analysisArrow ?? gameStore.moveGuide"
-          :is-guide-arrow="!analysisArrow && !!gameStore.moveGuide"
+          :ai-arrow="gameStore.moveGuide ?? analysisArrow"
+          :is-guide-arrow="!!gameStore.moveGuide"
           @select="onSelectSquare"
           @move="onMakeMove"
         />
@@ -79,14 +79,6 @@ import type { Position } from '../core/chess/types';
 
 const gameStore = useGameStore();
 const analysisArrow = computed(() => gameStore.activeAnalysisFen === gameStore.currentFen ? gameStore.aiArrow : null);
-const guideMessage = computed(() => {
-  if (analysisArrow.value) return '棋盘正显示分析线路，停止分析后可看走法指引。';
-  if (gameStore.moveGuide) return `本地指引：${gameStore.moveGuide.notation}（合法示例）`;
-  if (!gameStore.isUserTurn) return '请等待轮到你走棋。';
-  if (gameStore.selectedPos) return '此棋子无合法落点，请改选。';
-  return '当前没有可指引的走法。';
-});
-
 const isLeftCollapsed = ref(false);
 const isRightCollapsed = ref(false);
 
@@ -98,7 +90,10 @@ function onMakeMove(from: Position, to: Position) {
   gameStore.makeUserMove(from, to);
 }
 
-onBeforeUnmount(() => gameStore.cancelBrowserPositionAnalysis());
+onBeforeUnmount(() => {
+  gameStore.cancelMoveGuide();
+  gameStore.cancelBrowserPositionAnalysis();
+});
 
 onMounted(() => {
   // If engine is not initialized yet, trigger initialization

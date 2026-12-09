@@ -308,6 +308,8 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   box-sizing: border-box;
+  color-scheme: light;
+  color: var(--paper-ink);
   overflow: hidden;
 }
 
@@ -330,8 +332,8 @@ onMounted(() => {
 }
 
 .panel-card {
-  background: rgba(26, 15, 9, 0.92);
-  border: 1px solid #30443b;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
   border-radius: 10px;
   padding: 16px;
   display: flex;
@@ -339,7 +341,7 @@ onMounted(() => {
   gap: 12px;
   height: 100%;
   box-sizing: border-box;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -358,7 +360,7 @@ onMounted(() => {
 .panel-title {
   margin: 0;
   font-size: 16px;
-  color: #f3ebd7;
+  color: var(--paper-ink);
   font-weight: 600;
   font-family: 'Kaiti', serif;
   letter-spacing: 1px;
@@ -372,15 +374,15 @@ onMounted(() => {
 }
 
 .active-mode-badge.manual {
-  background: rgba(212, 175, 55, 0.15);
-  color: #eccb81;
-  border-color: rgba(212, 175, 55, 0.4);
+  background: var(--paper-surface);
+  color: var(--paper-ink);
+  border-color: var(--paper-line);
 }
 
 .active-mode-badge.replay {
-  background: rgba(140, 110, 80, 0.2);
-  color: #c9aa88;
-  border-color: #5a3820;
+  background: var(--paper-surface);
+  color: var(--paper-muted);
+  border-color: var(--paper-line);
 }
 
 /* 模式切换双按钮 */
@@ -388,10 +390,10 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  background: rgba(16, 8, 4, 0.6);
+  background: var(--paper);
   padding: 3px;
   border-radius: 6px;
-  border: 1px solid #22382f;
+  border: 1px solid var(--paper-line);
 }
 
 .mode-tab-btn {
@@ -403,40 +405,40 @@ onMounted(() => {
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
-  color: #aebcb0;
+  color: var(--paper-muted);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .mode-tab-btn:hover {
-  color: #f3ebd7;
-  background: rgba(255, 255, 255, 0.04);
+  color: var(--paper-accent);
+  background: var(--paper-wash);
 }
 
 .mode-tab-btn.active {
-  background: #5a3014;
-  border-color: #8c5224;
-  color: #eccb81;
+  background: var(--paper-wash);
+  border-color: #819782;
+  color: var(--paper-accent);
   font-weight: bold;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  box-shadow: none;
 }
 
 .panel-desc {
   margin: 0;
   font-size: 11px;
-  color: #a1b5a9;
+  color: var(--paper-muted);
   line-height: 1.5;
-  background: rgba(14, 7, 3, 0.4);
+  background: var(--paper-surface);
   padding: 8px 10px;
   border-radius: 5px;
-  border-left: 3px solid #7d4924;
+  border-left: 3px solid var(--paper-line);
 }
 
 /* 步数概览与分支指示 */
 .step-summary-box {
-  background: rgba(13, 24, 20, 0.85);
-  border: 1px solid #22382f;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
   border-radius: 8px;
   padding: 10px 12px;
   display: flex;
@@ -453,8 +455,8 @@ onMounted(() => {
 .step-num-badge {
   padding: 3px 8px;
   border-radius: 4px;
-  background: #254438;
-  color: #eccb81;
+  background: var(--paper);
+  color: var(--paper-ink);
   font-size: 11px;
   font-weight: bold;
 }
@@ -462,7 +464,7 @@ onMounted(() => {
 .step-notation-text {
   font-family: 'Kaiti', serif;
   font-size: 16px;
-  color: #f3ebd7;
+  color: var(--paper-ink);
   font-weight: bold;
 }
 
@@ -474,18 +476,18 @@ onMounted(() => {
 
 .mainline-tag {
   font-size: 11px;
-  color: #8fba8f;
-  background: rgba(46, 139, 87, 0.15);
-  border: 1px solid rgba(46, 139, 87, 0.3);
+  color: var(--paper-ink);
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .variation-tag {
   font-size: 11px;
-  color: #e6a23c;
-  background: rgba(230, 162, 60, 0.15);
-  border: 1px solid rgba(230, 162, 60, 0.3);
+  color: #695421;
+  background: #f4ebd6;
+  border: 1px solid var(--paper-line);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -494,9 +496,9 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 3px;
-  background: #3d200e;
-  border: 1px solid #7d4924;
-  color: #ffcc66;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
+  color: var(--paper-ink);
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 4px;
@@ -505,15 +507,15 @@ onMounted(() => {
 }
 
 .return-mainline-btn:hover {
-  background: #5c3216;
-  border-color: #a9cfba;
-  color: #eccb81;
+  background: var(--paper-wash);
+  border-color: #819782;
+  color: var(--paper-accent);
 }
 
 /* 分支候选胶囊栏 */
 .variation-selector-box {
-  background: rgba(22, 12, 6, 0.7);
-  border: 1px dashed #486554;
+  background: var(--paper-surface);
+  border: 1px dashed var(--paper-line);
   border-radius: 6px;
   padding: 8px 10px;
   display: flex;
@@ -523,7 +525,7 @@ onMounted(() => {
 
 .variation-selector-title {
   font-size: 10px;
-  color: #c9aa88;
+  color: var(--paper-muted);
 }
 
 .variation-pill-list {
@@ -536,30 +538,30 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  background: #2b160a;
-  border: 1px solid #254438;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
   border-radius: 4px;
   padding: 3px 6px;
   font-size: 11px;
-  color: #f3ebd7;
+  color: var(--paper-ink);
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .variation-pill:hover {
-  border-color: #eccb81;
+  border-color: #819782;
 }
 
 .variation-pill.active {
-  background: #5a2e12;
-  border-color: #eccb81;
-  color: #eccb81;
+  background: var(--paper-wash);
+  border-color: #819782;
+  color: var(--paper-accent);
   font-weight: bold;
 }
 
 .pill-prefix {
   font-size: 9px;
-  color: #a9cfba;
+  color: var(--paper-muted);
 }
 
 .pill-notation {
@@ -580,18 +582,18 @@ onMounted(() => {
   gap: 3px;
   padding: 7px 4px;
   border-radius: 6px;
-  border: 1px solid #3b5649;
-  background: #172721;
-  color: #f3ebd7;
+  border: 1px solid var(--paper-line);
+  background: var(--paper-surface);
+  color: var(--paper-ink);
   font-size: 10px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .nav-control-btn:hover:not(:disabled) {
-  border-color: #a9cfba;
-  color: #eccb81;
-  background: #3d2010;
+  border-color: #819782;
+  color: var(--paper-accent);
+  background: var(--paper-wash);
 }
 
 .nav-control-btn:disabled {
@@ -613,10 +615,10 @@ onMounted(() => {
   justify-content: center;
   gap: 4px;
   padding: 5px 6px;
-  background: rgba(36, 18, 10, 0.9);
-  border: 1px solid #254438;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
   border-radius: 5px;
-  color: #c9aa88;
+  color: var(--paper-muted);
   font-size: 11px;
   cursor: pointer;
   transition: all 0.2s;
@@ -624,9 +626,9 @@ onMounted(() => {
 }
 
 .study-tool-btn:hover:not(:disabled) {
-  border-color: #a9cfba;
-  color: #eccb81;
-  background: #422210;
+  border-color: #819782;
+  color: var(--paper-accent);
+  background: var(--paper-wash);
 }
 
 .study-tool-btn:disabled {
@@ -640,9 +642,9 @@ onMounted(() => {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border: 1px solid #22382f;
+  border: 1px solid var(--paper-line);
   border-radius: 6px;
-  background: rgba(14, 7, 3, 0.7);
+  background: var(--paper-surface);
   overflow: hidden;
 }
 
@@ -651,18 +653,18 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px;
-  background: rgba(28, 15, 8, 0.9);
-  border-bottom: 1px solid #22382f;
+  background: var(--paper-surface);
+  border-bottom: 1px solid var(--paper-line);
   font-size: 11px;
-  color: #a1b5a9;
+  color: var(--paper-muted);
 }
 
 .active-side-indicator strong.red {
-  color: #ff8585;
+  color: #91372b;
 }
 
 .active-side-indicator strong.black {
-  color: #9cb5db;
+  color: #3b5366;
 }
 
 .replay-list-box {
@@ -678,7 +680,7 @@ onMounted(() => {
   width: 4px;
 }
 .replay-list-box::-webkit-scrollbar-thumb {
-  background: #3b5649;
+  background: #9aa298;
   border-radius: 2px;
 }
 
@@ -694,31 +696,31 @@ onMounted(() => {
 }
 
 .replay-item:hover {
-  background: rgba(212, 175, 55, 0.12);
+  background: var(--paper-wash);
 }
 
 .replay-item.active {
-  background: #587968;
-  color: #fff4d6;
+  background: var(--paper-wash);
+  color: var(--paper-accent);
   font-weight: bold;
 }
 
 .replay-item.is-variation {
-  border-left: 2px solid #e6a23c;
-  background: rgba(230, 162, 60, 0.06);
+  border-left: 2px solid var(--paper-line);
+  background: #f4ebd6;
 }
 
 .rep-idx {
-  color: #9fb2a6;
+  color: var(--paper-muted);
   width: 24px;
 }
 
 .rep-side.red {
-  color: #ff8585;
+  color: #91372b;
 }
 
 .rep-side.black {
-  color: #9cb5db;
+  color: #3b5366;
 }
 
 .rep-notation {
@@ -729,14 +731,14 @@ onMounted(() => {
 
 .rep-branch-badge {
   font-size: 9px;
-  color: #e6a23c;
-  background: rgba(230, 162, 60, 0.2);
+  color: #695421;
+  background: #f4ebd6;
   padding: 1px 4px;
   border-radius: 3px;
 }
 
 .rep-uci {
-  color: #98aea0;
+  color: var(--paper-muted);
   font-size: 10px;
 }
 
@@ -752,21 +754,21 @@ onMounted(() => {
 }
 
 .empty-icon-wrap {
-  color: #8c5d35;
+  color: var(--paper-ink);
   margin-bottom: 4px;
 }
 
 .empty-text {
   margin: 0;
   font-size: 13px;
-  color: #f3ebd7;
+  color: var(--paper-ink);
   font-weight: bold;
 }
 
 .empty-subtext {
   margin: 0;
   font-size: 11px;
-  color: #9fb2a6;
+  color: var(--paper-muted);
   line-height: 1.5;
 }
 
@@ -776,19 +778,19 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  background: #5a3014;
-  border: 1px solid #a9cfba;
+  background: var(--paper-accent);
+  border: 1px solid var(--paper-accent);
   border-radius: 6px;
-  color: #eccb81;
+  color: #fff;
   font-size: 12px;
   font-weight: bold;
   cursor: pointer;
   transition: all 0.2s;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  box-shadow: none;
 }
 
 .start-manual-btn:hover {
-  background: #753f1a;
+  background: var(--paper-accent);
   transform: translateY(-1px);
 }
 
@@ -799,17 +801,17 @@ onMounted(() => {
   gap: 6px;
   padding: 6px 8px;
   border-radius: 4px;
-  background: rgba(16, 8, 4, 0.8);
-  border: 1px solid #3a1e0c;
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
   font-size: 11px;
-  color: #c9aa88;
+  color: var(--paper-muted);
 }
 
 .msg-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #a9cfba;
+  background: var(--paper-accent);
 }
 
 .msg-text {
@@ -826,5 +828,4 @@ onMounted(() => {
 }
 
 /* Let the board and the tool panel remain separate surfaces. */
-.panel-card { background: #26312a; box-shadow: none; border-color: #405146; }
 </style>

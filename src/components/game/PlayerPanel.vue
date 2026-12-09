@@ -268,19 +268,19 @@ function handleResign() {
   justify-content: center;
   gap: 4px;
   padding: 8px 4px;
-  border-radius: 6px;
-  font-size: 11px;
+  border-radius: 4px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid #3b5649;
-  background: linear-gradient(180deg, #243830 0%, #29150a 100%);
-  color: #f3ebd7;
+  border: 1px solid var(--paper-line);
+  background: var(--paper-surface);
+  color: var(--paper-ink);
   transition: all 0.2s ease;
 }
 
 .sub-action-btn:hover:not(:disabled) {
-  border-color: #a9cfba;
-  color: #eccb81;
+  border-color: #819782;
+  color: var(--paper-accent);
   transform: translateY(-1px);
 }
 
@@ -302,14 +302,14 @@ function handleResign() {
   justify-content: center;
   gap: 8px;
   padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #a9cfba;
-  background: linear-gradient(180deg, #a62424 0%, #691111 100%);
-  color: #fff4d6;
+  border-radius: 4px;
+  border: 1px solid var(--paper-accent);
+  background: var(--paper-accent);
+  color: #fff;
   font-size: 13px;
   font-weight: bold;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(166, 36, 36, 0.4);
+  box-shadow: none;
   transition: all 0.2s ease;
 }
 
@@ -334,30 +334,30 @@ function handleResign() {
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid #3b5649;
+  border: 1px solid var(--paper-line);
   transition: all 0.2s ease;
 }
 
 .restart-btn {
-  background: #361f10;
-  color: #f3ebd7;
+  background: var(--paper-surface);
+  color: var(--paper-ink);
 }
 
 .restart-btn:hover {
-  border-color: #a9cfba;
-  color: #eccb81;
+  border-color: #819782;
+  color: var(--paper-accent);
 }
 
 .resign-btn {
-  background: rgba(60, 20, 20, 0.6);
-  border-color: #692828;
-  color: #ff9999;
+  background: #f5e7e0;
+  border-color: #ca9083;
+  color: #91372b;
 }
 
 .resign-btn:hover {
-  background: rgba(90, 25, 25, 0.8);
-  border-color: #ff4d4d;
-  color: #fff;
+  background: #f5e7e0;
+  border-color: #ca9083;
+  color: #91372b;
 }
 
 /* Modal 样式 */
@@ -367,7 +367,7 @@ function handleResign() {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgb(31 40 34 / .42);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -376,26 +376,28 @@ function handleResign() {
 }
 
 .modal-card {
-  width: 360px;
-  background: #172721;
-  border: 1px solid #354d40;
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
+  width: min(360px, calc(100vw - 28px));
+  color: var(--paper-ink);
+  color-scheme: light;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
+  border-radius: 7px;
+  box-shadow: 0 14px 36px rgb(31 40 34 / .18);
   overflow: hidden;
 }
 
 .modal-header {
   padding: 12px 16px;
-  border-bottom: 1px solid #283e34;
-  background: #162720;
-  color: #f3ebd7;
+  border-bottom: 1px solid var(--paper-line);
+  background: var(--paper);
+  color: var(--paper-ink);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .modal-icon {
-  color: #eccb81;
+  color: var(--paper-accent);
 }
 
 .modal-header h3 {
@@ -419,7 +421,7 @@ function handleResign() {
 
 .setting-group label {
   font-size: 11px;
-  color: #aebcb0;
+  color: var(--paper-muted);
 }
 
 .select-row {
@@ -432,34 +434,34 @@ function handleResign() {
   padding: 7px;
   font-size: 11px;
   border-radius: 6px;
-  border: 1px solid #3b5649;
-  background: #190c06;
-  color: #f3ebd7;
+  border: 1px solid var(--paper-line);
+  background: var(--paper-surface);
+  color: var(--paper-muted);
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .option-chip.selected {
-  border-color: #a9cfba;
-  background: #254438;
-  color: #fff4d6;
+  border-color: #819782;
+  background: var(--paper-wash);
+  color: var(--paper-accent);
   font-weight: bold;
 }
 
 .red-chip.selected {
-  background: #7a1515;
-  border-color: #e04848;
+  background: #f5e7e0;
+  border-color: #ca9083;
 }
 
 .black-chip.selected {
-  background: #2b2e38;
-  border-color: #7b7f8c;
+  background: var(--paper-wash);
+  border-color: #819782;
 }
 
 .modal-footer {
   padding: 10px 16px;
-  border-top: 1px solid #283e34;
-  background: #162720;
+  border-top: 1px solid var(--paper-line);
+  background: var(--paper);
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -468,9 +470,9 @@ function handleResign() {
 .modal-cancel-btn {
   padding: 6px 14px;
   border-radius: 6px;
-  border: 1px solid #3b5649;
+  border: 1px solid var(--paper-line);
   background: transparent;
-  color: #aebcb0;
+  color: var(--paper-muted);
   cursor: pointer;
   font-size: 12px;
 }
@@ -478,9 +480,9 @@ function handleResign() {
 .modal-confirm-btn {
   padding: 6px 16px;
   border-radius: 6px;
-  border: 1px solid #a9cfba;
-  background: linear-gradient(180deg, #b02424 0%, #751414 100%);
-  color: #fff4d6;
+  border: 1px solid var(--paper-accent);
+  background: var(--paper-accent);
+  color: #fff;
   font-weight: bold;
   cursor: pointer;
   font-size: 12px;
@@ -498,25 +500,25 @@ function handleResign() {
 
 /* 引擎异常恢复面板 (V0.3.3) */
 .engine-error-box {
-  background: rgba(85, 20, 15, 0.9);
-  border: 1px solid #d32f2f;
+  background: var(--paper-surface);
+  border: 1px solid var(--paper-line);
   border-radius: 10px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: 0 4px 12px rgba(211, 47, 47, 0.3);
+  box-shadow: none;
 }
 
 .error-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #ffb4a2;
+  color: #91372b;
 }
 
 .error-icon {
-  color: #ff5252;
+  color: #91372b;
 }
 
 .error-title {
@@ -527,7 +529,7 @@ function handleResign() {
 .error-desc {
   margin: 0;
   font-size: 12px;
-  color: #ffcdd2;
+  color: #91372b;
   line-height: 1.4;
 }
 
@@ -553,33 +555,31 @@ function handleResign() {
 }
 
 .error-btn.retry-btn {
-  background: #a9cfba;
-  color: #1a0f07;
+  background: #f5e7e0;
+  color: #91372b;
 }
 
 .error-btn.retry-btn:hover {
-  background: #e6c558;
+  background: #f5e7e0;
 }
 
 .error-btn.restart-btn {
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #f5e7e0;
+  color: #91372b;
+  border: 1px solid #ca9083;
 }
 
 .error-btn.restart-btn:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: #f5e7e0;
 }
 
 .status-badge.badge-error {
-  background: rgba(211, 47, 47, 0.2);
-  color: #ff5252;
-  border-color: rgba(211, 47, 47, 0.5);
+  background: var(--paper-surface);
+  color: var(--paper-ink);
+  border-color: var(--paper-line);
 }
 
 
-/* Match controls on the light surface */
-.sub-action-btn,.restart-btn{background:var(--paper-surface);border-color:var(--paper-line);color:var(--paper-ink);border-radius:4px;font-size:13px}
-.sub-action-btn:hover:not(:disabled),.restart-btn:hover{color:var(--paper-accent);border-color:#819782}
-.main-game-btn.start-btn{background:var(--paper-accent);border-color:var(--paper-accent);box-shadow:none;border-radius:4px}
+
+.restart-btn { font-size: 13px; border-radius: 4px; }
 </style>

@@ -1,58 +1,151 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XiangqiBoard } from '../src/core/chess/board';
-import { chooseMoveGuide } from '../src/core/chess/moveGuide';
+import { formatEngineGuide, matchSearchLimits } from '../src/core/chess/moveGuide';
+import type { LocalAnalysisRequest, LocalAnalysisResponse } from '../src/core/chess/localAnalysis.worker';
+import { analyseLocally } from '../src/core/chess/localAnalysis';
 import { useGameStore } from '../src/stores/gameStore';
+import { useEngineSettingsStore } from '../src/stores/engineSettingsStore';
 
-describe('local Xiangqi move guide', () => {
-  it('suggests a legal opening move without moving or changing the board', () => {
+const { invoke, listen, events } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  listen: vi.fn(),
+  events: new Map<string, (event: { payload: unknown }) => void>(),
+}));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('@tauri-apps/api/event', () => ({ listen }));
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  invoke.mockReset();
+  events.clear();
+  listen.mockImplementation(async (name, fn) => { events.set(name, fn); });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function emit(name: string, payload: unknown) { events.get(name)!({ payload }); }
+function latestNativeSearch() { return invoke.mock.calls.filter(([command]) => command === 'search_position').at(-1)?.[1]; }
+
+async function setupNative() {
+  vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+  invoke.mockImplementation(async (command) => {
+    if (command === 'get_engine_status') return { ready: true, running: true, engine_name: 'Pikafish 2026-09-06' };
+    if (command === 'get_engine_options') return [];
+  });
+  const game = useGameStore();
+  await game.initEngine();
+  emit('engine-name', 'Pikafish 2026-09-06');
+  emit('engine-ready', true);
+  await vi.waitFor(() => expect(game.isEngineReady).toBe(true));
+  return game;
+}
+
+describe('Xiangqi engine-backed hints', () => {
+  it('labels the exact engine move without altering the board and never substitutes a different move', () => {
     const board = new XiangqiBoard();
-    const before = board.getFen();
-    const guide = chooseMoveGuide(board, null);
-    expect(guide?.piece.color).toBe('red');
-    expect(guide?.notation).toMatch(/^.{4,}$/);
-    expect(board.getLegalMoves(guide!.from)).toContainEqual(guide!.to);
-    expect(board.getFen()).toBe(before);
+    const fen = board.getFen();
+    expect(formatEngineGuide(board, 'h2e2')).toMatchObject({ uci: 'h2e2', notation: '炮二平五' });
+    for (const bad of [undefined, '(none)', 'h7e7', 'a0a7', 'q9z0']) expect(formatEngineGuide(board, bad)).toBeNull();
+    expect(board.getFen()).toBe(fen);
     expect(board.history).toHaveLength(0);
   });
 
-  it('limits guidance to the selected current-side piece and returns no guess for a blocked piece', () => {
-    const board = new XiangqiBoard();
-    const from = { file: 0, rank: 3 };
-    const guide = chooseMoveGuide(board, from);
-    expect(guide?.from).toEqual(from);
-    expect(guide?.to).toEqual({ file: 0, rank: 4 });
-    board.grid[1][0] = board.grid[3][0];
-    board.grid[3][0] = null;
-    expect(chooseMoveGuide(board, { file: 0, rank: 0 })).toBeNull();
-    expect(chooseMoveGuide(board, { file: 0, rank: 9 })).toBeNull();
-    expect(chooseMoveGuide(board, { file: 20, rank: 9 })).toBeNull();
+  it('uses the same finite limits for hints and matches', () => {
+    const common = { matchMovetimeMs: 1700, matchDepth: 13, matchNodes: 42000 };
+    for (const [matchSearchType, searchType, limitValue] of [
+      ['infinite', 'movetime', 1700], ['depth', 'depth', 13], ['nodes', 'nodes', 42000],
+    ] as const) expect(matchSearchLimits({ ...common, matchSearchType })).toMatchObject({ searchType, limitValue });
   });
 
-  it('does not suggest moves after a game-ending no-capture threshold', () => {
-    const board = new XiangqiBoard();
-    board.halfMove = 120;
-    expect(chooseMoveGuide(board, null)).toBeNull();
-  });
-
-  it('works with no engine, updates after each move or selection, and can be hidden independently', async () => {
-    setActivePinia(createPinia());
-    const game = useGameStore();
-    await game.newGame('pvp');
-    expect(game.isEngineReady).toBe(false);
-    expect(game.moveGuide).toBeNull();
+  it('searches and labels configured native Pikafish; bestmove hints never play themselves', async () => {
+    const game = await setupNative();
+    const settings = useEngineSettingsStore();
+    settings.matchSearchType = 'nodes';
+    settings.matchNodes = 42000;
     game.toggleMoveGuide();
-    expect(game.moveGuide?.piece.color).toBe('red');
-    const from = { file: 0, rank: 3 };
-    game.selectSquare(from);
-    expect(game.moveGuide?.from).toEqual(from);
-    expect(game.moveGuide?.to).toEqual({ file: 0, rank: 4 });
-    game.makeUserMove(from, game.moveGuide!.to);
-    expect(game.moveGuide?.piece.color).toBe('black');
+    expect(game.moveGuide).toBeNull();
+    expect(game.moveGuideStatus).toMatch(/正在计算/);
+    await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: false }));
+    const fen = game.currentFen;
+    emit('engine-bestmove', { search_id: latestNativeSearch().searchId, is_ai_move: false, bestmove: 'h2e2' });
+    expect(game.moveGuide?.uci).toBe('h2e2');
+    expect(game.moveGuideStatus).toContain('Pikafish 2026-09-06');
+    expect(game.currentFen).toBe(fen);
+    expect(game.history).toHaveLength(0);
+    game.makeUserMove({ file: 7, rank: 2 }, { file: 4, rank: 2 });
+    expect(game.moveGuide).toBeNull();
+    await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: true }));
+    game.toggleMoveGuide();
+    expect(game.moveGuideStatus).toMatch(/等待/);
+    expect(invoke.mock.calls.filter(([command]) => command === 'search_position')).toHaveLength(2);
+    await game.stopAnalysis(true);
+  });
+
+  it('drops stale native bestmoves on move and undo without stopping a newer opponent search', async () => {
+    const game = await setupNative();
+    game.toggleMoveGuide();
+    await vi.waitFor(() => expect(latestNativeSearch()?.isAiMove).toBe(false));
+    const staleId = latestNativeSearch().searchId;
+    game.makeUserMove({ file: 7, rank: 2 }, { file: 4, rank: 2 });
+    await vi.waitFor(() => expect(latestNativeSearch()?.isAiMove).toBe(true));
+    expect(invoke.mock.calls.filter(([command]) => command === 'search_position' || command === 'stop_search').map(([c]) => c))
+      .toEqual(['search_position', 'stop_search', 'search_position']);
+    emit('engine-bestmove', { search_id: staleId, is_ai_move: false, bestmove: 'h2e2' });
+    expect(game.moveGuide).toBeNull();
+    expect(game.isAiThinking).toBe(true);
     await game.undo();
-    expect(game.moveGuide?.piece.color).toBe('red');
+    emit('engine-bestmove', { search_id: staleId, is_ai_move: false, bestmove: 'h2e2' });
+    expect(game.moveGuideEnabled).toBe(false);
+    expect(game.history).toHaveLength(0);
+  });
+
+  it('reports unavailable native engines honestly', () => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+    const game = useGameStore();
     game.toggleMoveGuide();
+    expect(game.moveGuideStatus).toMatch(/未就绪/);
     expect(game.moveGuide).toBeNull();
-    expect(game.autoAnalysis).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('uses the same browser worker and options for hint and opponent, rejecting stale replies', async () => {
+    let worker: FakeWorker;
+    class FakeWorker {
+      request!: LocalAnalysisRequest;
+      onmessage?: (event: { data: LocalAnalysisResponse }) => void;
+      constructor(readonly url: URL) { worker = this; }
+      postMessage(request: LocalAnalysisRequest) { this.request = request; }
+      terminate = vi.fn();
+      reply(phase: 'progress' | 'done', analysed = analyseLocally(this.request.fen, this.request.options)) {
+        this.onmessage?.({ data: { id: this.request.id, phase, result: analysed } });
+      }
+    }
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('Worker', FakeWorker);
+    const game = useGameStore();
+    game.toggleMoveGuide();
+    const suggestion = worker!;
+    const expected = analyseLocally(suggestion.request.fen, suggestion.request.options);
+    suggestion.reply('progress', expected);
+    expect(game.moveGuide).toBeNull();
+    suggestion.reply('done', expected);
+    expect(game.moveGuide?.uci).toBe(expected.lines[0].pv[0]);
+    expect(game.history).toHaveLength(0);
+
+    game.cancelMoveGuide();
+    game.toggleMoveGuide();
+    const stale = worker!;
+    game.makeUserMove({ file: 7, rank: 2 }, { file: 4, rank: 2 });
+    const opponent = worker!;
+    expect(opponent.url.pathname).toBe(stale.url.pathname);
+    expect(opponent.request.options).toEqual(stale.request.options);
+    expect(stale.terminate).toHaveBeenCalled();
+    stale.reply('done', expected);
+    expect(game.moveGuide).toBeNull();
+    expect(game.isAiThinking).toBe(true);
+    opponent.reply('done', analyseLocally(opponent.request.fen, { maxDepth: 1 }));
+    expect(game.history).toHaveLength(2);
+    expect(game.moveGuideEnabled).toBe(false);
   });
 });
