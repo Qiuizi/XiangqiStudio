@@ -1,23 +1,25 @@
 <template>
   <div class="game-view-container" :class="{ 'left-collapsed': isLeftCollapsed, 'right-collapsed': isRightCollapsed }">
+    <header class="xiangqi-title"><p>宣纸棋馆 / 01</p><h1>中国象棋</h1></header>
     <!-- Left Column: Players and Match Controls (Top-aligned, Collapsible) -->
     <aside class="column-left" :class="{ collapsed: isLeftCollapsed }">
       <div v-show="!isLeftCollapsed" class="panel-wrapper">
         <PlayerPanel />
       </div>
       <button 
-        class="sidebar-toggle-btn left-toggle" 
+        class="sidebar-toggle-btn left-toggle"
+        :aria-expanded="!isLeftCollapsed"
         :title="isLeftCollapsed ? '展开对局控制面板' : '折叠对局控制面板'"
         @click="isLeftCollapsed = !isLeftCollapsed"
       >
         <ChevronLeft v-if="!isLeftCollapsed" :size="14" />
         <ChevronRight v-else :size="14" />
-        <span v-if="isLeftCollapsed" class="vertical-tag">对局面板</span>
+        <span class="vertical-tag">对局面板</span>
       </button>
     </aside>
 
     <!-- Center Column: Master Board and Evaluation Bar (Top-aligned, Priority Space) -->
-    <main class="column-center">
+    <section class="column-center" aria-label="中国象棋对局">
       <div class="board-arena">
         <EvalBar 
           :score-cp="gameStore.engineInfo.scoreCp" 
@@ -35,18 +37,19 @@
           @move="onMakeMove"
         />
       </div>
-    </main>
+    </section>
 
     <!-- Right Column: Notation History & AI Engine Stats (Top-aligned, Collapsible) -->
     <aside class="column-right" :class="{ collapsed: isRightCollapsed }">
       <button 
-        class="sidebar-toggle-btn right-toggle" 
+        class="sidebar-toggle-btn right-toggle"
+        :aria-expanded="!isRightCollapsed"
         :title="isRightCollapsed ? '展开棋谱与分析' : '折叠棋谱与分析'"
         @click="isRightCollapsed = !isRightCollapsed"
       >
         <ChevronRight v-if="!isRightCollapsed" :size="14" />
         <ChevronLeft v-else :size="14" />
-        <span v-if="isRightCollapsed" class="vertical-tag">棋谱分析</span>
+        <span class="vertical-tag">棋谱分析</span>
       </button>
       <div v-show="!isRightCollapsed" class="panel-wrapper">
         <RightTabPanel />
@@ -85,158 +88,26 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.game-view-container {
-  display: flex;
-  flex: 1;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 16px;
-  padding: 10px 16px;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-  position: relative;
-}
-
-/* 侧栏容器公共样式 */
-.column-left,
-.column-right {
-  display: flex;
-  flex-direction: row;
-  height: 100%;
-  position: relative;
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  flex-shrink: 0;
-}
-
-.panel-wrapper {
-  flex: 1;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-/* 滚动条精致化 */
-.panel-wrapper::-webkit-scrollbar {
-  width: 4px;
-}
-.panel-wrapper::-webkit-scrollbar-thumb {
-  background: #4a2c16;
-  border-radius: 2px;
-}
-
-/* 左侧面板宽度 */
-.column-left {
-  width: 275px;
-}
-.column-left.collapsed {
-  width: 28px;
-}
-
-/* 右侧面板宽度：预留充裕空间给 AI 分析指标与多候选路线 */
-.column-right {
-  width: 325px;
-}
-.column-right.collapsed {
-  width: 28px;
-}
-
-/* 侧边栏折叠/展开按钮 */
-.sidebar-toggle-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 48px;
-  background: rgba(42, 22, 12, 0.85);
-  border: 1px solid #5a341a;
-  border-radius: 6px;
-  color: #a88d74;
-  cursor: pointer;
-  padding: 0;
-  margin: auto 0;
-  transition: all 0.2s ease;
-  z-index: 10;
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.left-toggle {
-  margin-left: 4px;
-}
-.right-toggle {
-  margin-right: 4px;
-}
-
-.column-left.collapsed .sidebar-toggle-btn,
-.column-right.collapsed .sidebar-toggle-btn {
-  width: 26px;
-  height: 96px;
-  background: rgba(36, 18, 10, 0.95);
-  border-color: #7d4924;
-  gap: 6px;
-}
-
-.sidebar-toggle-btn:hover {
-  background: #5a3014;
-  color: #ffd700;
-  border-color: #d4af37;
-}
-
-.vertical-tag {
-  writing-mode: vertical-rl;
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: #eed6b3;
-  font-family: 'Kaiti', serif;
-}
-
-/* 中央棋盘区域：绝对优先弹性占满 */
-.column-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  overflow: hidden;
-  position: relative;
-}
-
-.board-arena {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  position: relative;
-  margin-bottom: 28px;
-  /* 柔和的实木棋盘环境暗金聚光光晕 */
-  filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.75));
-}
-
-/* 响应式断点适配 */
-@media (max-width: 1260px) {
-  .column-left {
-    width: 245px;
-  }
-  .column-right {
-    width: 280px;
-  }
-  .game-view-container {
-    gap: 10px;
-    padding: 8px 10px;
-  }
-}
-
-@media (max-width: 1080px) {
-  /* 屏幕过窄时自动缩小侧栏，优先保证中央棋盘有足够大视野 */
-  .column-right:not(.collapsed) {
-    width: 260px;
-  }
+.game-view-container{flex:1;min-width:0;overflow:auto;box-sizing:border-box;display:grid;
+ grid-template-columns:minmax(0,min(600px,max(350px,calc(100dvh - 126px)))) minmax(225px,390px);
+ grid-template-areas:"board title" "board actions" "board analysis";grid-template-rows:auto auto 1fr;
+ align-items:start;align-content:start;justify-content:center;column-gap:clamp(24px,5vw,70px);row-gap:12px;
+ padding:clamp(18px,4vh,36px) clamp(12px,4vw,48px) 30px;color:var(--paper-ink)}
+.xiangqi-title{grid-area:title;padding-top:14px;border-bottom:1px solid var(--paper-line);padding-bottom:12px}
+.xiangqi-title p{margin:0;color:var(--paper-muted);font:11px ui-monospace,monospace;letter-spacing:.13em}
+.xiangqi-title h1{margin:6px 0 0;font:700 clamp(36px,5vw,59px)/1.14 var(--paper-serif)}
+.column-center{grid-area:board;min-width:0;width:100%;height:clamp(370px,calc(100dvh - 112px),740px);display:flex;justify-content:center}
+.board-arena{display:flex;align-items:stretch;justify-content:center;position:relative}
+.board-arena :deep(.eval-bar-container){padding-bottom:22px}
+.board-arena :deep(.eval-bar-track){height:auto;min-height:0;flex:1;box-shadow:none}
+.board-arena :deep(.eval-score-badge){bottom:0}
+.column-left,.column-right{min-width:0;display:flex;flex-direction:column;gap:7px}.column-left{grid-area:actions}.column-right{grid-area:analysis}
+.panel-wrapper{min-width:0}.column-right .panel-wrapper{min-height:265px}.column-right :deep(.right-tab-panel){min-height:265px;max-height:420px}
+.sidebar-toggle-btn{order:-1;display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;
+ align-self:start;color:var(--paper-muted);background:none;border:1px solid var(--paper-line);border-radius:3px;
+ padding:3px 7px;font-size:11px}.sidebar-toggle-btn:hover{background:var(--paper-wash)}
+@media(max-width:720px){
+ .game-view-container{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "board" "actions" "analysis";grid-template-rows:auto auto auto auto;gap:8px}
+ .xiangqi-title{padding-top:0}.xiangqi-title h1{font-size:34px}.column-center{height:clamp(352px,calc((100vw - 80px) * 1.105 + 36px),650px)}
 }
 </style>

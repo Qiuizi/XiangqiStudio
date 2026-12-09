@@ -1,4 +1,5 @@
 mod engine;
+mod western_chess;
 
 use engine::{
     get_engine_options_internal, restart_engine_internal, search_position_internal,
@@ -87,14 +88,38 @@ async fn restart_engine(
     restart_engine_internal(app, state.inner().clone(), custom_path).await
 }
 
+#[tauri::command]
+async fn chess_stockfish_move(
+    state: State<'_, western_chess::StockfishService>,
+    executable: String,
+    moves: Vec<String>,
+    skill: u8,
+    request_id: u64,
+) -> Result<String, String> {
+    state.best_move(executable, moves, skill, request_id).await
+}
+
+#[tauri::command]
+async fn chess_stop_stockfish(
+    state: State<'_, western_chess::StockfishService>,
+    request_id: Option<u64>,
+) -> Result<(), String> {
+    state.cancel(request_id).await;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let engine_state: SharedEngine = Arc::new(Mutex::new(EngineState::new()));
     let engine_state_exit = engine_state.clone();
 
+    let chess_engine = western_chess::StockfishService::default();
+    let chess_engine_exit = chess_engine.clone();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(engine_state)
+        .manage(chess_engine)
         .invoke_handler(tauri::generate_handler![
             start_engine,
             search_position,
@@ -103,13 +128,17 @@ pub fn run() {
             get_engine_status,
             get_engine_options,
             set_engine_options,
-            restart_engine
+            restart_engine,
+            chess_stockfish_move,
+            chess_stop_stockfish
         ])
         .on_window_event(move |_window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 // Ensure Pikafish child process is terminated when window closes
                 let state_clone = engine_state_exit.clone();
+                let chess_engine = chess_engine_exit.clone();
                 tauri::async_runtime::spawn(async move {
+                    chess_engine.cancel(None).await;
                     let _ = stop_engine_internal(state_clone).await;
                 });
             }

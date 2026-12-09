@@ -1,293 +1,44 @@
 <template>
-  <div class="lobby-container">
-    <div class="lobby-content">
-      <!-- Title & Branding -->
-      <div class="lobby-hero">
-        <div class="hero-seal">
-          <span class="seal-character">象</span>
-        </div>
-        <h1 class="hero-title">象棋研究室</h1>
-        <div class="hero-subtitle">XIANGQI STUDIO · 搭载 PIKAFISH 顶尖深度计算引擎</div>
-        <div class="hero-divider">
-          <span class="diamond">◆</span>
-        </div>
-      </div>
-
-      <!-- Main Action Cards -->
-      <div class="modes-grid">
-        <!-- Mode 1: AI Battle -->
-        <div class="mode-card featured" @click="startGame('pve')">
-          <div class="card-icon-wrapper red-icon">
-            <Swords :size="32" />
+  <section class="lobby">
+    <div class="folio">
+      <header class="hero">
+        <span class="seal" aria-hidden="true">弈</span>
+        <p class="index">本地棋室 / XIANGQI STUDIO</p>
+        <h1>宣纸棋馆</h1>
+        <p>展开一局，和朋友同桌下棋，或与电脑过招。</p>
+      </header>
+      <div class="rooms">
+        <section aria-label="中国象棋">
+          <h2>中国象棋</h2>
+          <div class="modes">
+            <button type="button" @click="startGame('pvp')">同屏对弈</button>
+            <button type="button" @click="startGame('pve')">人机对战</button>
+            <button type="button" @click="$emit('select-view','replay')">棋谱复盘</button>
+            <button type="button" @click="$emit('select-view','study')">残局研究</button>
           </div>
-          <div class="card-body">
-            <h3 class="card-title">人机对战</h3>
-            <p class="card-desc">挑战当世无双的皮卡鱼 (Pikafish) 神经网络引擎，支持自由调整思考时间与红黑先后手。</p>
-          </div>
-          <div class="card-footer">
-            <span class="action-link">立即挑战 &rarr;</span>
-          </div>
-        </div>
-
-        <!-- Mode 2: Local PvP -->
-        <div class="mode-card" @click="startGame('pvp')">
-          <div class="card-icon-wrapper amber-icon">
-            <Users :size="28" />
-          </div>
-          <div class="card-body">
-            <h3 class="card-title">同屏对弈</h3>
-            <p class="card-desc">离线双人本地对战，原汁原味的古典木质棋盘体验与真实走棋音效。</p>
-          </div>
-          <div class="card-footer">
-            <span class="action-link">进入棋局 &rarr;</span>
-          </div>
-        </div>
-
-        <!-- Mode 3: Replay -->
-        <div class="mode-card" @click="$emit('select-view', 'replay')">
-          <div class="card-icon-wrapper gold-icon">
-            <BookOpen :size="28" />
-          </div>
-          <div class="card-body">
-            <h3 class="card-title">棋谱复盘</h3>
-            <p class="card-desc">逐步回放推演历史对局，复盘分析每一步棋局优劣变化与胜负关键。</p>
-          </div>
-          <div class="card-footer">
-            <span class="action-link">打开复盘 &rarr;</span>
-          </div>
-        </div>
-
-        <!-- Mode 4: Study -->
-        <div class="mode-card" @click="$emit('select-view', 'study')">
-          <div class="card-icon-wrapper jade-icon">
-            <FlaskConical :size="28" />
-          </div>
-          <div class="card-body">
-            <h3 class="card-title">残局研究</h3>
-            <p class="card-desc">自由摆放棋子，导入经典排局残局 FEN，让皮卡鱼 AI 寻找绝杀解法。</p>
-          </div>
-          <div class="card-footer">
-            <span class="action-link">开始研究 &rarr;</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Engine Status Bar at bottom -->
-      <div class="lobby-engine-bar">
-        <div class="bar-left">
-          <span class="bar-indicator" :class="{ ready: gameStore.isEngineReady }"></span>
-          <span class="bar-text">引擎状态: {{ gameStore.engineStatusText }}</span>
-        </div>
-        <div class="bar-right">
-          <span>{{ gameStore.engineName }}</span>
-        </div>
+        </section>
+        <button v-for="entry in gameEntries.slice(1)" :key="entry.view" type="button" class="room" @click="$emit('select-view',entry.view)">
+          <span class="room-mark" aria-hidden="true">{{ entry.mark }}</span>
+          <span><strong>{{ entry.name }}</strong><small>{{ entry.detail }}</small></span><span class="arrow" aria-hidden="true">→</span>
+        </button>
       </div>
     </div>
-  </div>
+  </section>
 </template>
-
 <script setup lang="ts">
-import { Swords, Users, BookOpen, FlaskConical } from 'lucide-vue-next';
+import { gameEntries, type AppView } from '../core/appView';
 import { useGameStore, type GameMode } from '../stores/gameStore';
-
-const emit = defineEmits<{
-  (e: 'select-view', view: 'game' | 'replay' | 'study'): void;
-}>();
-
-const gameStore = useGameStore();
-
-function startGame(mode: GameMode) {
-  gameStore.newGame(mode, 'red');
-  emit('select-view', 'game');
-}
+const emit = defineEmits<{ 'select-view': [view: AppView] }>();
+const gameStore=useGameStore();
+function startGame(mode: GameMode){gameStore.newGame(mode,'red');emit('select-view','game');}
 </script>
-
 <style scoped>
-.lobby-container {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 20px;
-  background: radial-gradient(circle at 50% 30%, #29160d 0%, #170b06 100%);
-  user-select: none;
-}
-
-.lobby-content {
-  max-width: 900px;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 36px;
-}
-
-.lobby-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.hero-seal {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #b72b2b 0%, #680d0d 100%);
-  border: 2px solid #d4af37;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
-}
-
-.seal-character {
-  font-family: 'Kaiti', serif;
-  font-size: 32px;
-  font-weight: 900;
-  color: #fff3d6;
-}
-
-.hero-title {
-  font-family: 'Kaiti', 'STKaiti', serif;
-  font-size: 32px;
-  font-weight: bold;
-  color: #eed6b3;
-  margin: 4px 0 0 0;
-  letter-spacing: 2px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
-}
-
-.hero-subtitle {
-  font-size: 11px;
-  color: #a88d74;
-  letter-spacing: 2.5px;
-}
-
-.hero-divider {
-  color: #d4af37;
-  font-size: 10px;
-  margin-top: 4px;
-}
-
-.modes-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  width: 100%;
-}
-
-.mode-card {
-  background: rgba(36, 20, 12, 0.8);
-  border: 1px solid #4a2c16;
-  border-radius: 12px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
-}
-
-.mode-card:hover {
-  transform: translateY(-4px);
-  border-color: #d4af37;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 16px rgba(212, 175, 55, 0.2);
-  background: rgba(48, 27, 16, 0.9);
-}
-
-.mode-card.featured {
-  border-color: #8c4225;
-  background: linear-gradient(135deg, rgba(64, 28, 14, 0.85) 0%, rgba(36, 17, 9, 0.85) 100%);
-}
-
-.card-icon-wrapper {
-  width: 52px;
-  height: 52px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid;
-}
-
-.red-icon {
-  background: rgba(176, 36, 36, 0.2);
-  border-color: #b02424;
-  color: #ff7b7b;
-}
-
-.amber-icon {
-  background: rgba(212, 120, 30, 0.2);
-  border-color: #d4781e;
-  color: #ffaa5c;
-}
-
-.gold-icon {
-  background: rgba(212, 175, 55, 0.2);
-  border-color: #d4af37;
-  color: #ffd700;
-}
-
-.jade-icon {
-  background: rgba(56, 140, 95, 0.2);
-  border-color: #388c5f;
-  color: #7ce8aa;
-}
-
-.card-title {
-  margin: 0 0 6px 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: #eed6b3;
-}
-
-.card-desc {
-  margin: 0;
-  font-size: 13px;
-  color: #a88d74;
-  line-height: 1.5;
-}
-
-.card-footer {
-  margin-top: auto;
-}
-
-.action-link {
-  font-size: 13px;
-  font-weight: 600;
-  color: #d4af37;
-}
-
-.lobby-engine-bar {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 18px;
-  border-radius: 8px;
-  background: rgba(18, 9, 5, 0.8);
-  border: 1px solid #3d2313;
-  font-size: 12px;
-  color: #8c6f54;
-}
-
-.bar-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bar-indicator {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #6e5642;
-}
-
-.bar-indicator.ready {
-  background: #34c759;
-  box-shadow: 0 0 8px #34c759;
-}
+.lobby{flex:1;min-width:0;overflow:auto;color:var(--paper-ink);color-scheme:light;background:var(--paper)}
+.folio{max-width:1060px;margin:auto;display:grid;grid-template-columns:1fr 1.06fr;align-items:start;gap:clamp(40px,7vw,96px);padding:clamp(40px,10vh,96px) 28px}
+.hero,.rooms{border-top:1px solid var(--paper-line);padding-top:22px}.seal{display:grid;place-items:center;background:var(--paper-accent);color:#fff6e5;width:42px;height:42px;font:700 25px var(--paper-serif);border-radius:2px}
+h1{font:700 clamp(45px,6vw,82px)/1.17 var(--paper-serif);letter-spacing:.025em;margin:14px 0}.hero p{color:var(--paper-muted)}.index{font:11px ui-monospace,monospace;letter-spacing:.13em;margin-top:24px}
+h2{font:700 22px var(--paper-serif);margin:0 0 12px}.modes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.modes button{border:1px solid var(--paper-line);background:none;border-radius:3px;padding:6px 12px;color:var(--paper-ink);cursor:pointer}.modes button:first-child{background:var(--paper-accent);border-color:var(--paper-accent);color:white}
+.room{cursor:pointer;width:100%;padding:14px 2px;border:0;border-top:1px solid var(--paper-line);background:none;color:inherit;text-align:left;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:14px}.room:hover,.modes button:not(:first-child):hover{background:var(--paper-wash)}
+.room-mark{font:700 22px var(--paper-serif);color:var(--paper-accent);text-align:center}.room strong{display:block;font:700 19px var(--paper-serif)}.room small{color:var(--paper-muted)}.arrow{color:var(--paper-accent);padding-right:8px}
+@media(max-width:680px){.folio{grid-template-columns:1fr;padding:24px 16px;gap:23px}.hero,.rooms{padding-top:16px}}
 </style>

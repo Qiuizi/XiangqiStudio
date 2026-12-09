@@ -1,250 +1,48 @@
 <template>
   <header class="app-header">
-    <div class="header-left">
-      <div class="logo-badge">
-        <span class="logo-char">象</span>
-      </div>
-      <div class="logo-text">
-        <span class="title-cn">象棋研究室</span>
-        <span class="title-en">XIANGQI STUDIO</span>
-      </div>
-    </div>
-
-    <!-- Navigation Modes -->
-    <nav class="header-nav">
-      <button 
-        class="nav-btn" 
-        :class="{ active: currentView === 'game' }"
-        @click="$emit('change-view', 'game')"
-      >
-        <Swords :size="16" class="btn-icon" />
-        <span>对战模式</span>
-      </button>
-
-      <button 
-        class="nav-btn" 
-        :class="{ active: currentView === 'replay' }"
-        @click="$emit('change-view', 'replay')"
-      >
-        <BookOpen :size="16" class="btn-icon" />
-        <span>复盘打谱</span>
-      </button>
-
-      <button 
-        class="nav-btn" 
-        :class="{ active: currentView === 'study' }"
-        @click="$emit('change-view', 'study')"
-      >
-        <FlaskConical :size="16" class="btn-icon" />
-        <span>残局研究</span>
-      </button>
+    <button class="brand" type="button" aria-label="返回棋类大厅" @click="$emit('change-view', 'lobby')">
+      <span class="mark">象</span><span class="wordmark"><strong>象棋研究室</strong><small>XIANGQI STUDIO</small></span>
+    </button>
+    <nav class="game-tabs" aria-label="棋种">
+      <button v-for="entry in gameEntries" :key="entry.view" type="button"
+        :aria-current="(entry.view === 'game' ? isXiangqi : currentView === entry.view) ? 'page' : undefined"
+        @click="$emit('change-view', entry.view)">{{ entry.name }}</button>
     </nav>
-
-    <!-- Header Right / Engine Status & Tools -->
-    <div class="header-right">
-      <div 
-        class="engine-badge" 
-        :class="{ 'is-ready': gameStore.isEngineReady }"
-        title="点击打开皮卡鱼引擎配置中心"
-        @click="showSettingsModal = true"
-      >
-        <Cpu :size="14" />
-        <span class="engine-name">{{ gameStore.engineName }}</span>
-        <span class="status-dot"></span>
-      </div>
-
-      <button class="icon-tool-btn" title="皮卡鱼引擎设置" @click="showSettingsModal = true">
-        <Settings :size="16" />
-      </button>
-
-      <button class="icon-tool-btn" :title="soundMuted ? '开启音效' : '静音'" @click="toggleSound">
-        <Volume2 v-if="!soundMuted" :size="18" />
-        <VolumeX v-else :size="18" />
+    <div class="toolbar">
+      <button v-if="isXiangqi || currentView === 'lobby'" type="button" class="tool" aria-label="皮卡鱼引擎设置"
+        :title="gameStore.isEngineReady ? '皮卡鱼已就绪 · 引擎设置' : '皮卡鱼引擎设置'"
+        @click="showSettingsModal = true"><Settings :size="17" /></button>
+      <button class="tool" type="button" :aria-label="soundMuted ? '开启音效' : '静音'" :aria-pressed="soundMuted" @click="toggleSound">
+        <VolumeX v-if="soundMuted" :size="18"/><Volume2 v-else :size="18"/>
       </button>
     </div>
-
-    <!-- 引擎设置弹窗 -->
-    <EngineSettingsModal v-model="showSettingsModal" />
+    <EngineSettingsModal v-if="showSettingsModal" v-model="showSettingsModal"/>
   </header>
 </template>
-
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Swords, BookOpen, FlaskConical, Cpu, Volume2, VolumeX, Settings } from 'lucide-vue-next';
-import { useGameStore } from '../../stores/gameStore';
-import { sound } from '../../core/sound';
-import EngineSettingsModal from '../game/EngineSettingsModal.vue';
-
-defineProps<{
-  currentView: 'game' | 'replay' | 'study';
-}>();
-
-defineEmits<{
-  (e: 'change-view', view: 'game' | 'replay' | 'study'): void;
-}>();
-
-const gameStore = useGameStore();
-const soundMuted = ref(!sound.isEnabled());
-const showSettingsModal = ref(false);
-
-function toggleSound() {
-  const current = sound.isEnabled();
-  sound.setEnabled(!current);
-  soundMuted.value = current;
-}
+import {computed, defineAsyncComponent, ref} from 'vue';
+import {Settings, Volume2, VolumeX} from 'lucide-vue-next';
+import {useGameStore} from '../../stores/gameStore';
+import {sound} from '../../core/sound';
+import {gameEntries, type AppView} from '../../core/appView';
+const props=defineProps<{currentView:AppView}>();
+defineEmits<{ 'change-view':[view:AppView] }>();
+const isXiangqi=computed(()=>['game','replay','study'].includes(props.currentView));
+const gameStore=useGameStore();
+const soundMuted=ref(!sound.isEnabled());
+const showSettingsModal=ref(false);
+const EngineSettingsModal=defineAsyncComponent(()=>import('../game/EngineSettingsModal.vue'));
+function toggleSound(){soundMuted.value=!soundMuted.value;sound.setEnabled(!soundMuted.value);}
 </script>
-
 <style scoped>
-.app-header {
-  height: 46px;
-  background: linear-gradient(180deg, #24140d 0%, #1a0d07 100%);
-  border-bottom: 1px solid #4a2d18;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.logo-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #b02424 0%, #680d0d 100%);
-  border: 1.5px solid #d4af37;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
-}
-
-.logo-char {
-  font-family: 'Kaiti', serif;
-  font-size: 17px;
-  font-weight: 900;
-  color: #fff4d6;
-}
-
-.logo-text {
-  display: flex;
-  flex-direction: column;
-}
-
-.title-cn {
-  font-family: 'Kaiti', 'STKaiti', serif;
-  font-size: 15px;
-  font-weight: bold;
-  color: #eed6b3;
-  letter-spacing: 1px;
-}
-
-.title-en {
-  font-size: 8px;
-  color: #9c7b5c;
-  letter-spacing: 1.2px;
-}
-
-.header-nav {
-  display: flex;
-  gap: 6px;
-  background: rgba(15, 8, 4, 0.6);
-  padding: 3px;
-  border-radius: 6px;
-  border: 1px solid #3d2313;
-}
-
-.nav-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 12px;
-  border: none;
-  background: transparent;
-  color: #a88d74;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.nav-btn:hover {
-  color: #eed6b3;
-  background: rgba(212, 175, 55, 0.1);
-}
-
-.nav-btn.active {
-  color: #fff2d1;
-  background: linear-gradient(180deg, #6e3e1b 0%, #4a2810 100%);
-  border: 1px solid #8e5427;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.engine-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 20px;
-  background: rgba(20, 10, 5, 0.8);
-  border: 1px solid #4a2d18;
-  color: #a88d74;
-  font-size: 12px;
-}
-
-.engine-badge.is-ready {
-  border-color: #386b45;
-  color: #8ed69d;
-}
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #6b6b6b;
-}
-
-.is-ready .status-dot {
-  background: #34c759;
-  box-shadow: 0 0 8px #34c759;
-  animation: pulseDot 2s infinite;
-}
-
-.icon-tool-btn {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #4a2d18;
-  background: rgba(25, 12, 6, 0.6);
-  border-radius: 6px;
-  color: #eed6b3;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.icon-tool-btn:hover {
-  background: #4a2d18;
-  border-color: #d4af37;
-}
-
-@keyframes pulseDot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(1.2); }
-}
+.app-header{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-width:0;gap:20px;padding:13px max(20px,calc((100vw - 1140px)/2));border-bottom:1px solid var(--paper-line);background:var(--paper)}
+.brand,.game-tabs button,.tool{cursor:pointer;background:none;border:0;color:var(--paper-ink)}
+.brand{padding:0;display:flex;align-items:center;gap:10px;text-align:left;justify-self:start;white-space:nowrap}
+.mark{display:grid;place-items:center;width:33px;height:33px;border-radius:3px;background:var(--paper-accent);color:#fff7ea;font:700 20px var(--paper-serif)}
+.wordmark strong{display:block;font:700 17px var(--paper-serif)}.wordmark small{display:block;letter-spacing:.15em;font:9px ui-monospace,monospace;color:var(--paper-muted)}
+.game-tabs,.toolbar{display:flex;align-items:center;gap:5px}.toolbar{justify-self:end}
+.game-tabs button{padding:7px 12px;white-space:nowrap;border-bottom:2px solid transparent;font-size:14px}
+.game-tabs button:hover,.tool:hover{background:var(--paper-wash)}.game-tabs button[aria-current]{color:var(--paper-accent);border-color:var(--paper-accent);font-weight:700}
+.tool{display:grid;place-items:center;width:34px;height:34px;border-radius:4px}
+@media(max-width:720px){.app-header{grid-template-columns:1fr auto;padding:8px 12px 0;gap:3px 10px}.game-tabs{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:0}.game-tabs button{flex:1;padding:8px 2px;font-size:13px}.toolbar{grid-column:2;grid-row:1}}
 </style>

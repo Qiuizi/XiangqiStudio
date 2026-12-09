@@ -342,7 +342,7 @@ onMounted(() => {
 
 .panel-card {
   background: rgba(26, 15, 9, 0.92);
-  border: 1px solid #4a2d18;
+  border: 1px solid #30443b;
   border-radius: 10px;
   padding: 16px;
   display: flex;
@@ -369,7 +369,7 @@ onMounted(() => {
 .panel-title {
   margin: 0;
   font-size: 16px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-weight: 600;
   font-family: 'Kaiti', serif;
   letter-spacing: 1px;
@@ -384,7 +384,7 @@ onMounted(() => {
 
 .active-mode-badge.manual {
   background: rgba(212, 175, 55, 0.15);
-  color: #ffd700;
+  color: #eccb81;
   border-color: rgba(212, 175, 55, 0.4);
 }
 
@@ -402,7 +402,7 @@ onMounted(() => {
   background: rgba(16, 8, 4, 0.6);
   padding: 3px;
   border-radius: 6px;
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
 }
 
 .mode-tab-btn {
@@ -414,21 +414,21 @@ onMounted(() => {
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
-  color: #a88d74;
+  color: #aebcb0;
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .mode-tab-btn:hover {
-  color: #eed6b3;
+  color: #f3ebd7;
   background: rgba(255, 255, 255, 0.04);
 }
 
 .mode-tab-btn.active {
   background: #5a3014;
   border-color: #8c5224;
-  color: #ffd700;
+  color: #eccb81;
   font-weight: bold;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
@@ -436,7 +436,7 @@ onMounted(() => {
 .panel-desc {
   margin: 0;
   font-size: 11px;
-  color: #9c7b5c;
+  color: #a1b5a9;
   line-height: 1.5;
   background: rgba(14, 7, 3, 0.4);
   padding: 8px 10px;
@@ -446,8 +446,8 @@ onMounted(() => {
 
 /* 步数概览与分支指示 */
 .step-summary-box {
-  background: rgba(18, 9, 5, 0.85);
-  border: 1px solid #3d2313;
+  background: rgba(13, 24, 20, 0.85);
+  border: 1px solid #22382f;
   border-radius: 8px;
   padding: 10px 12px;
   display: flex;
@@ -464,8 +464,8 @@ onMounted(() => {
 .step-num-badge {
   padding: 3px 8px;
   border-radius: 4px;
-  background: #4a2810;
-  color: #ffd700;
+  background: #254438;
+  color: #eccb81;
   font-size: 11px;
   font-weight: bold;
 }
@@ -473,7 +473,7 @@ onMounted(() => {
 .step-notation-text {
   font-family: 'Kaiti', serif;
   font-size: 16px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-weight: bold;
 }
 
@@ -517,14 +517,14 @@ onMounted(() => {
 
 .return-mainline-btn:hover {
   background: #5c3216;
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
 }
 
 /* 分支候选胶囊栏 */
 .variation-selector-box {
   background: rgba(22, 12, 6, 0.7);
-  border: 1px dashed #6b4020;
+  border: 1px dashed #486554;
   border-radius: 6px;
   padding: 8px 10px;
   display: flex;
@@ -548,29 +548,29 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
   background: #2b160a;
-  border: 1px solid #4a2810;
+  border: 1px solid #254438;
   border-radius: 4px;
   padding: 3px 6px;
   font-size: 11px;
-  color: #eed6b3;
+  color: #f3ebd7;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .variation-pill:hover {
-  border-color: #ffd700;
+  border-color: #eccb81;
 }
 
 .variation-pill.active {
   background: #5a2e12;
-  border-color: #ffd700;
-  color: #ffd700;
+  border-color: #eccb81;
+  color: #eccb81;
   font-weight: bold;
 }
 
 .pill-prefix {
   font-size: 9px;
-  color: #d4af37;
+  color: #a9cfba;
 }
 
 .pill-notation {
@@ -591,17 +591,17 @@ onMounted(() => {
   gap: 3px;
   padding: 7px 4px;
   border-radius: 6px;
-  border: 1px solid #4a2c16;
-  background: #24140b;
-  color: #eed6b3;
+  border: 1px solid #3b5649;
+  background: #172721;
+  color: #f3ebd7;
   font-size: 10px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .nav-control-btn:hover:not(:disabled) {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
   background: #3d2010;
 }
 
@@ -625,7 +625,7 @@ onMounted(() => {
   gap: 4px;
   padding: 5px 6px;
   background: rgba(36, 18, 10, 0.9);
-  border: 1px solid #4a2810;
+  border: 1px solid #254438;
   border-radius: 5px;
   color: #c9aa88;
   font-size: 11px;
@@ -635,8 +635,8 @@ onMounted(() => {
 }
 
 .study-tool-btn:hover:not(:disabled) {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
   background: #422210;
 }
 
@@ -651,7 +651,7 @@ onMounted(() => {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   border-radius: 6px;
   background: rgba(14, 7, 3, 0.7);
   overflow: hidden;
@@ -663,9 +663,9 @@ onMounted(() => {
   justify-content: space-between;
   padding: 6px 10px;
   background: rgba(28, 15, 8, 0.9);
-  border-bottom: 1px solid #3d2313;
+  border-bottom: 1px solid #22382f;
   font-size: 11px;
-  color: #9c7b5c;
+  color: #a1b5a9;
 }
 
 .active-side-indicator strong.red {
@@ -689,7 +689,7 @@ onMounted(() => {
   width: 4px;
 }
 .replay-list-box::-webkit-scrollbar-thumb {
-  background: #4a2c16;
+  background: #3b5649;
   border-radius: 2px;
 }
 
@@ -709,7 +709,7 @@ onMounted(() => {
 }
 
 .replay-item.active {
-  background: #6e3e1b;
+  background: #587968;
   color: #fff4d6;
   font-weight: bold;
 }
@@ -720,7 +720,7 @@ onMounted(() => {
 }
 
 .rep-idx {
-  color: #8c6f54;
+  color: #9fb2a6;
   width: 24px;
 }
 
@@ -747,7 +747,7 @@ onMounted(() => {
 }
 
 .rep-uci {
-  color: #6e5642;
+  color: #98aea0;
   font-size: 10px;
 }
 
@@ -770,14 +770,14 @@ onMounted(() => {
 .empty-text {
   margin: 0;
   font-size: 13px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-weight: bold;
 }
 
 .empty-subtext {
   margin: 0;
   font-size: 11px;
-  color: #8c6f54;
+  color: #9fb2a6;
   line-height: 1.5;
 }
 
@@ -788,9 +788,9 @@ onMounted(() => {
   gap: 6px;
   padding: 7px 14px;
   background: #5a3014;
-  border: 1px solid #d4af37;
+  border: 1px solid #a9cfba;
   border-radius: 6px;
-  color: #ffd700;
+  color: #eccb81;
   font-size: 12px;
   font-weight: bold;
   cursor: pointer;
@@ -820,7 +820,7 @@ onMounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d4af37;
+  background: #a9cfba;
 }
 
 .msg-text {
@@ -829,4 +829,10 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
+
+@media(max-width:720px){
+  .replay-view-container{flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:auto;gap:15px}
+  .replay-board-area{flex:none;height:clamp(350px,calc(100vw * 1.1),620px);width:100%}
+  .replay-controls-panel{width:100%;height:auto;overflow:visible}
+}
 </style>

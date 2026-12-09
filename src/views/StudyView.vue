@@ -575,7 +575,7 @@ onUnmounted(() => {
 
 .panel-card {
   background: rgba(26, 15, 9, 0.85);
-  border: 1px solid #4a2d18;
+  border: 1px solid #30443b;
   border-radius: 12px;
   padding: 16px;
   display: flex;
@@ -596,20 +596,20 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #d4af37;
+  color: #a9cfba;
 }
 
 .header-title-row h3 {
   margin: 0;
   font-size: 16px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-weight: 600;
 }
 
 .panel-desc {
   margin: 0;
   font-size: 11px;
-  color: #9c7b5c;
+  color: #a1b5a9;
   line-height: 1.4;
 }
 
@@ -617,10 +617,10 @@ onUnmounted(() => {
 .submode-tabs {
   display: flex;
   gap: 4px;
-  background: rgba(15, 8, 4, 0.7);
+  background: rgba(12, 23, 19, 0.7);
   padding: 3px;
   border-radius: 8px;
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   margin-top: 4px;
 }
 
@@ -634,21 +634,21 @@ onUnmounted(() => {
   border-radius: 6px;
   border: none;
   background: transparent;
-  color: #a88d74;
+  color: #aebcb0;
   font-size: 11px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .submode-tab-btn:hover {
-  color: #eed6b3;
+  color: #f3ebd7;
 }
 
 .submode-tab-btn.active {
-  background: linear-gradient(180deg, #6e3e1b 0%, #4a2810 100%);
+  background: linear-gradient(180deg, #587968 0%, #254438 100%);
   color: #fff2d1;
   font-weight: bold;
-  border: 1px solid #8e5427;
+  border: 1px solid #537765;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -672,7 +672,7 @@ onUnmounted(() => {
 
 .tool-section label {
   font-size: 11px;
-  color: #a88d74;
+  color: #aebcb0;
 }
 
 .turn-indicator-badge {
@@ -703,9 +703,9 @@ onUnmounted(() => {
   flex: 1;
   padding: 7px;
   border-radius: 6px;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   background: #190c06;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-size: 11px;
   cursor: pointer;
   transition: all 0.2s;
@@ -728,7 +728,7 @@ onUnmounted(() => {
 /* Analysis Card */
 .analysis-card {
   background: rgba(18, 9, 4, 0.7);
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   border-radius: 8px;
   padding: 10px;
   display: flex;
@@ -746,7 +746,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #d4af37;
+  color: #a9cfba;
   font-size: 12px;
   font-weight: 600;
 }
@@ -794,7 +794,7 @@ onUnmounted(() => {
 
 .telemetry-item .value {
   font-size: 12px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-weight: bold;
 }
 
@@ -813,9 +813,9 @@ onUnmounted(() => {
   gap: 6px;
   padding: 8px;
   border-radius: 6px;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   background: #29150a;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -823,8 +823,8 @@ onUnmounted(() => {
 }
 
 .analysis-toggle-btn:hover {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
 }
 
 .analysis-toggle-btn.is-active {
@@ -843,9 +843,9 @@ onUnmounted(() => {
 .preset-btn {
   padding: 7px 6px;
   border-radius: 6px;
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   background: #201007;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-size: 11px;
   cursor: pointer;
   transition: all 0.2s;
@@ -853,14 +853,14 @@ onUnmounted(() => {
 }
 
 .preset-btn:hover {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
 }
 
 .preset-btn.active {
-  border-color: #d4af37;
+  border-color: #a9cfba;
   background: rgba(212, 175, 55, 0.15);
-  color: #ffd700;
+  color: #eccb81;
   font-weight: bold;
 }
 
@@ -877,17 +877,17 @@ onUnmounted(() => {
   gap: 4px;
   padding: 7px 4px;
   border-radius: 6px;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   background: #201007;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-size: 11px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .sub-btn:hover:not(:disabled) {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
 }
 
 .sub-btn:disabled {
@@ -898,7 +898,7 @@ onUnmounted(() => {
 /* Battle Sub-Mode Styles */
 .battle-status-card {
   background: rgba(18, 9, 4, 0.7);
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   border-radius: 8px;
   padding: 12px;
   display: flex;
@@ -914,7 +914,7 @@ onUnmounted(() => {
 
 .status-label {
   font-size: 11px;
-  color: #a88d74;
+  color: #aebcb0;
 }
 
 .ai-busy-banner {
@@ -922,7 +922,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #d4af37;
+  color: #a9cfba;
   background: rgba(212, 175, 55, 0.1);
   padding: 8px;
   border-radius: 6px;
@@ -937,7 +937,7 @@ onUnmounted(() => {
 .ai-trigger-prompt p {
   margin: 0;
   font-size: 11px;
-  color: #eed6b3;
+  color: #f3ebd7;
 }
 
 .ai-trigger-btn {
@@ -947,7 +947,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 9px;
   border-radius: 6px;
-  border: 1px solid #d4af37;
+  border: 1px solid #a9cfba;
   background: linear-gradient(180deg, #b02424 0%, #751414 100%);
   color: #fff4d6;
   font-size: 12px;
@@ -976,7 +976,7 @@ onUnmounted(() => {
   margin-left: auto;
   border: none;
   background: transparent;
-  color: #ffd700;
+  color: #eccb81;
   text-decoration: underline;
   cursor: pointer;
   font-size: 11px;
@@ -1007,7 +1007,7 @@ onUnmounted(() => {
 }
 
 .palette-piece-btn.red-piece.selected {
-  border-color: #ffd700;
+  border-color: #eccb81;
   box-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
   transform: scale(1.08);
 }
@@ -1019,7 +1019,7 @@ onUnmounted(() => {
 }
 
 .palette-piece-btn.black-piece.selected {
-  border-color: #ffd700;
+  border-color: #eccb81;
   box-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
   transform: scale(1.08);
 }
@@ -1038,18 +1038,18 @@ onUnmounted(() => {
   gap: 4px;
   padding: 6px 4px;
   border-radius: 6px;
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   background: #201007;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-size: 11px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .palette-tool-btn.selected {
-  border-color: #d4af37;
+  border-color: #a9cfba;
   background: rgba(212, 175, 55, 0.2);
-  color: #ffd700;
+  color: #eccb81;
 }
 
 .palette-tool-btn.danger {
@@ -1092,9 +1092,9 @@ onUnmounted(() => {
 }
 
 .finish-btn.secondary {
-  background: linear-gradient(180deg, #6e3e1b 0%, #4a2810 100%);
+  background: linear-gradient(180deg, #587968 0%, #254438 100%);
   color: #fff2d1;
-  border: 1px solid #8e5427;
+  border: 1px solid #537765;
 }
 
 /* FEN Tools Section */
@@ -1115,25 +1115,25 @@ onUnmounted(() => {
   gap: 4px;
   padding: 3px 6px;
   border-radius: 4px;
-  border: 1px solid #4a2c16;
+  border: 1px solid #3b5649;
   background: #201007;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-size: 10px;
   cursor: pointer;
 }
 
 .copy-fen-btn:hover {
-  border-color: #d4af37;
-  color: #ffd700;
+  border-color: #a9cfba;
+  color: #eccb81;
 }
 
 .fen-display {
   background: rgba(12, 6, 3, 0.8);
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   border-radius: 6px;
   padding: 6px 8px;
   font-size: 10px;
-  color: #eed6b3;
+  color: #f3ebd7;
   font-family: monospace;
   resize: none;
   line-height: 1.3;
@@ -1147,16 +1147,16 @@ onUnmounted(() => {
 .fen-input {
   flex: 1;
   background: rgba(12, 6, 3, 0.8);
-  border: 1px solid #3d2313;
+  border: 1px solid #22382f;
   border-radius: 4px;
   padding: 5px 8px;
   font-size: 10px;
-  color: #eed6b3;
+  color: #f3ebd7;
 }
 
 .fen-input:focus {
   outline: none;
-  border-color: #d4af37;
+  border-color: #a9cfba;
 }
 
 .load-fen-btn {
@@ -1165,9 +1165,9 @@ onUnmounted(() => {
   gap: 4px;
   padding: 5px 10px;
   border-radius: 4px;
-  border: 1px solid #d4af37;
+  border: 1px solid #a9cfba;
   background: #29150a;
-  color: #ffd700;
+  color: #eccb81;
   font-size: 10px;
   cursor: pointer;
   white-space: nowrap;
@@ -1183,4 +1183,10 @@ onUnmounted(() => {
   gap: 8px;
 }
 
+
+@media(max-width:720px){
+  .study-view-container{flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:auto;gap:15px}
+  .study-board-area{flex:none;height:clamp(350px,calc(100vw * 1.1),620px);width:100%}
+  .study-tools-panel{width:100%;height:auto;overflow:visible}
+}
 </style>

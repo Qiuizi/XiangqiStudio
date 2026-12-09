@@ -1,4 +1,4 @@
-import type { BoardGrid, Move, PieceColor, Position } from './types';
+import type { Piece, BoardGrid, Move, PieceColor, Position } from './types';
 import { moveToUci } from './fen';
 
 // Board boundaries
@@ -266,21 +266,40 @@ export function isKingInCheck(grid: BoardGrid, color: PieceColor): boolean {
   return false;
 }
 
+// Reuse one private board per query. Pieces are read-only during simulation;
+// never apply temporary moves to a caller's grid (possibly a Vue proxy).
+function moveKeepsKingSafe(work: BoardGrid, from: Position, to: Position, piece: Piece): boolean {
+  const captured = work[to.rank][to.file];
+  work[from.rank][from.file] = null;
+  work[to.rank][to.file] = piece;
+  const safe = !isKingInCheck(work, piece.color);
+  work[to.rank][to.file] = captured;
+  work[from.rank][from.file] = piece;
+  return safe;
+}
+
 export function getLegalMovesForPosition(grid: BoardGrid, pos: Position): Position[] {
   const piece = grid[pos.rank][pos.file];
   if (!piece) return [];
+  const candidates = getPseudoLegalMoves(grid, pos);
+  if (!candidates.length) return [];
+  const work = grid.map(row => row.slice());
+  return candidates.filter(to => moveKeepsKingSafe(work, pos, to, piece));
+}
 
-  const pseudoMoves = getPseudoLegalMoves(grid, pos);
-  const legalMoves: Position[] = [];
-
-  for (const to of pseudoMoves) {
-    const nextGrid = simulateMove(grid, pos, to);
-    if (!areKingsFacing(nextGrid) && !isKingInCheck(nextGrid, piece.color)) {
-      legalMoves.push(to);
+export function hasLegalMove(grid: BoardGrid, color: PieceColor): boolean {
+  const work = grid.map(row => row.slice());
+  for (let rank = 0; rank < 10; rank++) {
+    for (let file = 0; file < 9; file++) {
+      const piece = grid[rank][file];
+      if (piece?.color !== color) continue;
+      const from = { file, rank };
+      for (const to of getPseudoLegalMoves(grid, from)) {
+        if (moveKeepsKingSafe(work, from, to, piece)) return true;
+      }
     }
   }
-
-  return legalMoves;
+  return false;
 }
 
 export function getAllLegalMoves(grid: BoardGrid, color: PieceColor): Move[] {
@@ -311,10 +330,10 @@ export function getAllLegalMoves(grid: BoardGrid, color: PieceColor): Move[] {
 
 export function isCheckmate(grid: BoardGrid, color: PieceColor): boolean {
   if (!isKingInCheck(grid, color)) return false;
-  return getAllLegalMoves(grid, color).length === 0;
+  return !hasLegalMove(grid, color);
 }
 
 export function isStalemate(grid: BoardGrid, color: PieceColor): boolean {
   if (isKingInCheck(grid, color)) return false;
-  return getAllLegalMoves(grid, color).length === 0;
+  return !hasLegalMove(grid, color);
 }
