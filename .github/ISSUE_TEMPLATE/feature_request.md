@@ -1,13 +1,19 @@
 ---
-name: Feature request
-about: Suggest an improvement to CEL
-title: "[Feature]: "
+name: 提出功能建议
+about: 描述想解决的问题，或建议新增棋种及引擎
+title: "[建议] "
 labels: enhancement
 assignees: ''
 ---
 
-## Problem or use case
+## 你想完成什么？
 
-## Proposed change
+写出具体场景，例如「用已配置的本地引擎分析当前围棋局面」。
 
-## Alternatives considered
+## 现在哪里卡住了？
+
+说明在哪个棋种、平台或功能里遇到问题，以及目前怎么绕过。
+
+## 你期待看到什么？
+
+简述理想的操作和结果。如建议接入新引擎，可附官方项目、协议和已知平台支持。
