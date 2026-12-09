@@ -3,7 +3,7 @@
     <div class="workspace">
       <div class="board-area">
         <div class="board-caption"><span>STANDARD CHESS</span><span>{{ flipped ? '黑方视角' : '白方视角' }}</span></div>
-        <div class="chessboard" role="group" aria-label="国际象棋棋盘">
+        <div ref="boardEl" class="chessboard" role="group" aria-label="国际象棋棋盘">
           <div class="board-grid">
             <button
               v-for="square in squares"
@@ -58,17 +58,26 @@
         <p v-else-if="!desktop" class="hint">网页可同屏对弈。Stockfish 人机模式需在桌面端运行。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-        <div v-if="promotionTo" class="promotion" role="group" aria-label="兵升变">
-          <span>兵升变为</span>
-          <button v-for="piece in PROMOTIONS" :key="piece" @click="promote(piece)">{{ PIECE_LABELS[piece] }}</button>
-          <button @click="promotionTo = null">取消</button>
-        </div>
-
         <div class="actions">
           <button :disabled="history.length === 0" @click="undo">悔棋</button>
           <button @click="flipped = !flipped">翻转</button>
           <button @click="resetGame">新局</button>
           <button :disabled="history.length === 0" @click="downloadPgn">导出 PGN</button>
+        </div>
+        <div v-if="canClaimDraw" class="draw-claim">
+          <button class="text-btn" type="button" @click="beginDrawClaim">申请和棋</button>
+          <div v-if="showDrawClaim" class="field">
+            <label for="western-claim-move">声明一手使和棋条件成立的走法（不执行落子）</label>
+            <select id="western-claim-move" v-model="intendedClaim" aria-label="和棋声明走法">
+              <option v-for="option in drawOptions.intended" :key="option.move.lan" :value="option.move.lan">
+                {{ option.move.san }} · {{ drawLabels[option.reason] }}
+              </option>
+            </select>
+            <div class="actions">
+              <button type="button" :disabled="!intendedClaim" @click="confirmIntendedClaim">确认申请</button>
+              <button type="button" @click="showDrawClaim = false">取消申请</button>
+            </div>
+          </div>
         </div>
         <div class="moves">
           <h2>棋谱 <small>{{ history.length }} 步</small></h2>
@@ -79,15 +88,31 @@
         </div>
       </aside>
     </div>
+
+    <dialog ref="promotionDialog" class="promotion-dialog" aria-labelledby="western-promotion-title"
+      aria-describedby="western-promotion-help" @cancel.prevent="cancelPromotion">
+      <template v-if="pendingPromotion">
+        <h2 id="western-promotion-title">兵升变</h2>
+        <p id="western-promotion-help">兵即将到达 {{ pendingPromotion.to }}，请选一枚棋子。</p>
+        <div class="promotion-options">
+          <button v-for="(piece, index) in pendingPromotion.choices" :key="piece" type="button"
+            :autofocus="index === 0" @click="promote(piece)">
+            <PieceIcon :kind="piece" :side="turn" />
+            <span>{{ PIECE_LABELS[piece] }}</span>
+          </button>
+        </div>
+        <button class="text-btn promotion-cancel" type="button" @click="cancelPromotion">取消</button>
+      </template>
+    </dialog>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { Chess, type Move, type Square } from 'chess.js';
-import { applyUci, exportPgn, PIECE_LABELS, PROMOTIONS, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
+import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
 import PieceIcon from '../components/westernChess/PieceIcon.vue';
 
@@ -95,7 +120,23 @@ const desktop = isTauri();
 const STOCKFISH_RELEASES = 'https://github.com/official-stockfish/Stockfish/releases';
 const game = shallowRef(new Chess());
 const selected = ref<Square | null>(null);
-const promotionTo = ref<Square | null>(null);
+const pendingPromotion = ref<{ from: Square; to: Square; choices: Promotion[] } | null>(null);
+const promotionDialog = ref<HTMLDialogElement | null>(null);
+const boardEl = ref<HTMLElement | null>(null);
+
+watch(pendingPromotion, (pending, previous) => {
+  const dialog = promotionDialog.value;
+  if (!dialog) return;
+  if (pending && !dialog.open) dialog.showModal();
+  if (!pending && dialog.open) {
+    dialog.close();
+    if (previous) {
+      // If the move ended the game or an engine is playing, there is no active board focus target.
+      const square = selected.value === previous.from ? previous.from : previous.to;
+      boardEl.value?.querySelector<HTMLButtonElement>(`[data-square="${square}"]:not(:disabled)`)?.focus({ preventScroll: true });
+    }
+  }
+}, { flush: 'post' });
 const flipped = ref(false);
 const mode = ref<'local' | 'engine'>('local');
 const SK = 'xiangqistudio.stockfish.path';
@@ -105,6 +146,13 @@ watch(executable, value => { try { localStorage.setItem(SK, value); } catch {} }
 const skill = ref(8);
 const busy = ref(false);
 const error = ref('');
+const claimedDraw = ref<DrawClaim | null>(null);
+const showDrawClaim = ref(false);
+const intendedClaim = ref('');
+const drawLabels: Record<DrawReason, string> = {
+  stalemate: '逼和', insufficient: '子力不足', threefold: '三次重复',
+  fiftyMoves: '50 回合无吃子或动兵', fivefold: '五次重复', seventyFiveMoves: '75 回合无吃子或动兵',
+};
 let pendingRequest: number | null = null;
 let epoch = 0;
 const fullHistory = computed(() => game.value.history({ verbose: true }));
@@ -112,11 +160,15 @@ const history = computed(() => fullHistory.value.map(move => move.san));
 const lastMove = computed(() => fullHistory.value[fullHistory.value.length - 1]);
 const turn = computed(() => game.value.turn());
 const inCheck = computed(() => game.value.isCheck());
-const over = computed(() => game.value.isGameOver());
+const outcome = computed(() => claimedDraw.value ? { draw: claimedDraw.value } : chessOutcome(game.value, fullHistory.value));
+const over = computed(() => outcome.value !== null);
+const drawOptions = computed(() => !over.value && !busy.value && !pendingPromotion.value &&
+  (!enabledEngine.value || turn.value === 'w') ? drawClaimOptions(game.value, fullHistory.value) : { now: null, intended: [] });
+const canClaimDraw = computed(() => Boolean(drawOptions.value.now || drawOptions.value.intended.length));
 const turns = computed(() => Array.from({ length: Math.ceil(history.value.length / 2) }, (_, i) => history.value.slice(i*2, i*2+2)));
 const enabledEngine = computed(() => mode.value === 'engine' && desktop);
 const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value && !!executable.value);
-const boardLocked = computed(() => busy.value || over.value || !!promotionTo.value ||
+const boardLocked = computed(() => busy.value || over.value || !!pendingPromotion.value ||
   (enabledEngine.value && (turn.value === 'b' || !executable.value)));
 const targets = computed(() => new Set(selected.value ? game.value.moves({ square: selected.value, verbose: true }).map(m => m.to) : []));
 const squares = computed(() => {
@@ -133,9 +185,9 @@ const squares = computed(() => {
   });
 });
 const status = computed(() => {
-  if (game.value.isCheckmate()) return `${turn.value === 'w' ? '黑方' : '白方'}将杀获胜`;
-  if (game.value.isStalemate()) return '逼和';
-  if (game.value.isDraw()) return '和棋';
+  const end = outcome.value;
+  if (end && 'winner' in end) return `${end.winner === 'w' ? '白方' : '黑方'}将杀获胜`;
+  if (end && 'draw' in end) return `和棋 · ${drawLabels[end.draw]}`;
   if (busy.value) return 'Stockfish 正在思考…';
   if (enabledEngine.value && !executable.value) return '请先填写 Stockfish 路径';
   return `${turn.value === 'w' ? '白方' : '黑方'}走棋${inCheck.value ? ' · 将军' : ''}`;
@@ -150,16 +202,18 @@ onBeforeUnmount(invalidate);
 
 function refresh(move?: Move) {
   selected.value = null;
-  promotionTo.value = null;
+  pendingPromotion.value = null;
+  showDrawClaim.value = false;
   triggerRef(game);
   if (move) {
     sound.play(move.captured ? 'eat' : 'move');
     if (game.value.isCheck()) sound.play('check');
-    if (game.value.isGameOver()) sound.play('end');
+    if (over.value) sound.play('end');
   }
 }
 function resetGame() {
   invalidate();
+  claimedDraw.value = null;
   game.value.reset();
   error.value = '';
   refresh();
@@ -167,16 +221,36 @@ function resetGame() {
 }
 function undo() {
   invalidate();
-  undoDecision(game.value, enabledEngine.value);
+  if (claimedDraw.value) claimedDraw.value = null;
+  else undoDecision(game.value, enabledEngine.value);
   error.value = '';
   refresh();
   sound.play('undo');
 }
+function claimDrawNow(reason: DrawClaim) {
+  claimedDraw.value = reason;
+  refresh();
+  sound.play('end');
+}
+function beginDrawClaim() {
+  if (drawOptions.value.now) claimDrawNow(drawOptions.value.now);
+  else {
+    intendedClaim.value = drawOptions.value.intended[0]?.move.lan ?? '';
+    showDrawClaim.value = true;
+  }
+}
+function confirmIntendedClaim() {
+  const option = drawOptions.value.intended.find(candidate => candidate.move.lan === intendedClaim.value);
+  if (option) claimDrawNow(option.reason);
+}
 function selectSquare(id: Square) {
   if (boardLocked.value) return;
   if (selected.value && targets.value.has(id)) {
-    const legal = game.value.moves({ square: selected.value, verbose: true }).find(m => m.to === id);
-    if (legal?.promotion) { promotionTo.value = id; return; }
+    const choices = promotionChoices(game.value, selected.value, id);
+    if (choices.length) {
+      pendingPromotion.value = { from: selected.value, to: id, choices };
+      return;
+    }
     makePlayerMove(selected.value, id);
     return;
   }
@@ -185,8 +259,12 @@ function selectSquare(id: Square) {
   selected.value = next;
   if (next) sound.play('pick');
 }
+function cancelPromotion() {
+  pendingPromotion.value = null;
+}
 function promote(piece: Promotion) {
-  if (selected.value && promotionTo.value) makePlayerMove(selected.value, promotionTo.value, piece);
+  const pending = pendingPromotion.value;
+  if (pending?.choices.includes(piece)) makePlayerMove(pending.from, pending.to, piece);
 }
 function makePlayerMove(from: Square, to: Square, promotion?: Promotion) {
   try {
@@ -195,6 +273,9 @@ function makePlayerMove(from: Square, to: Square, promotion?: Promotion) {
     if (enabledEngine.value && !over.value) void playEngine();
   } catch (err) {
     error.value = String(err);
+    // A stale picker must not leave the board locked or trap focus.
+    cancelPromotion();
+    void nextTick(() => boardEl.value?.querySelector<HTMLButtonElement>(`[data-square="${from}"]:not(:disabled)`)?.focus({ preventScroll: true }));
   }
 }
 async function playEngine() {
@@ -221,7 +302,7 @@ async function openStockfishReleases() {
   catch { error.value = `无法打开浏览器。请手动访问 ${STOCKFISH_RELEASES}`; }
 }
 function downloadPgn() {
-  const url = URL.createObjectURL(new Blob([exportPgn(game.value)], { type: 'application/x-chess-pgn' }));
+  const url = URL.createObjectURL(new Blob([exportPgn(game.value, claimedDraw.value)], { type: 'application/x-chess-pgn' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = 'xiangqistudio-chess.pgn';
@@ -261,8 +342,8 @@ input[type=range] { accent-color: var(--paper-accent); }
 .engine-details { display: grid; padding: 10px; border: 1px solid var(--paper-line); border-radius: 8px; }
 .engine-details > * + * { margin-top: 8px; }
 summary { cursor: pointer; }
-.actions,.promotion { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-.actions button,.promotion button,.text-btn { padding: 6px 11px; border: 1px solid var(--paper-line); border-radius: 6px; background: #faf3e6; color: var(--paper-ink); cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.actions button,.text-btn { padding: 6px 11px; border: 1px solid var(--paper-line); border-radius: 6px; background: #faf3e6; color: var(--paper-ink); cursor: pointer; }
 .actions button:nth-child(3) { background: var(--paper-accent); color: #fff; border-color: var(--paper-accent); }
 .actions button:disabled { opacity: .45; cursor: default; }
 .moves h2 { font-size: 15px; margin: 0 0 6px; }.moves small { font-weight: 400; color: var(--paper-muted); }
@@ -272,4 +353,25 @@ summary { cursor: pointer; }
 .hint { color: var(--paper-muted); font-size: 12px; margin-block: 4px; }.hint a { color: var(--paper-accent); }
 .error { color: var(--paper-accent); font-size: 13px; margin: 0; }
 @media (max-width: 720px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+.draw-claim .field { margin-top: 8px; }
+.promotion-dialog {
+  color: var(--paper-ink); background: var(--paper, #f5eee0);
+  border: 1px solid #a67b49; border-top: 3px solid var(--paper-accent);
+  border-radius: 7px; padding: clamp(14px, 5vw, 24px);
+  inline-size: min(320px, calc(100vw - 28px)); box-sizing: border-box;
+  box-shadow: 0 14px 55px #25160d55;
+}
+.promotion-dialog::backdrop { background: #34231677; }
+.promotion-dialog h2 { font: 700 23px var(--paper-serif); margin: 0; }
+.promotion-dialog p { color: var(--paper-muted); font-size: 13px; margin: 6px 0 13px; }
+.promotion-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.promotion-options button {
+  cursor: pointer; display: grid; justify-items: center; align-content: center; gap: 4px;
+  min-block-size: 59px; padding: 3px 0; border: 1px solid var(--paper-line);
+  border-radius: 4px; background: #f1d8ad; color: var(--paper-ink); font-weight: 700;
+}
+.promotion-options button:hover { background: #ebc98f; }
+.promotion-options button:focus-visible { outline: 2px solid var(--paper-accent); outline-offset: 1px; }
+.promotion-options .piece-icon { inline-size: min(77%, 35px); block-size: auto; aspect-ratio: 1; }
+.promotion-cancel { display: block; margin: 12px 0 0 auto; }
 </style>

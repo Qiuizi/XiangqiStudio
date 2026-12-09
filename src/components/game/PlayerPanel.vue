@@ -118,16 +118,6 @@
         </button>
 
         <button 
-          class="sub-action-btn hint-btn"
-          :class="{ 'hint-active': gameStore.autoAnalysis }"
-          title="开启/隐藏 AI 推荐走法箭头"
-          @click="toggleAiHint"
-        >
-          <Lightbulb :size="15" />
-          <span>{{ gameStore.autoAnalysis ? '隐藏指引' : '走法指引' }}</span>
-        </button>
-
-        <button 
           class="sub-action-btn"
           title="翻转黑红棋盘视角"
           @click="gameStore.flipBoard()"
@@ -246,7 +236,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { 
-  Undo2, ArrowUpDown, Lightbulb, Swords, 
+  Undo2, ArrowUpDown, Swords,
   RotateCcw, Flag, AlertTriangle, RefreshCw, Play
 } from 'lucide-vue-next';
 import { useGameStore, type GameMode } from '../../stores/gameStore';
@@ -285,10 +275,6 @@ const matchStatusBadgeClass = computed(() => {
   if (gameStore.history.length === 0) return 'badge-ready';
   return 'badge-battle';
 });
-
-function toggleAiHint() {
-  gameStore.toggleAnalysis();
-}
 
 function confirmNewGame() {
   gameStore.aiThinkingTimeMs = selectedTime.value;
@@ -569,7 +555,7 @@ function handleResign() {
 
 .primary-actions-row {
   display: grid;
-  grid-template-columns: 1fr 1.2fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
 
@@ -600,12 +586,7 @@ function handleResign() {
   cursor: not-allowed;
 }
 
-.hint-btn.hint-active {
-  background: rgba(212, 175, 55, 0.2);
-  border-color: #a9cfba;
-  color: #eccb81;
-  box-shadow: 0 0 8px rgba(212, 175, 55, 0.3);
-}
+
 
 .match-lifecycle-row {
   width: 100%;
@@ -904,6 +885,6 @@ function handleResign() {
 .status-badge.badge-ready{color:#285847}.status-badge.badge-battle{color:#744c16}.status-badge.badge-check,.color-red{color:#9a2925}.status-badge.badge-win{color:#6c461a}.color-black{color:#3b4a50}
 .red-indicator,.red-tag{color:#862b22;background:#edd3c3}.black-indicator,.black-tag{color:#38434a;background:#e2d8c9}
 .sub-action-btn,.restart-btn{background:#faf3e6;border-color:var(--paper-line);color:var(--paper-ink);border-radius:3px}
-.sub-action-btn:hover:not(:disabled),.restart-btn:hover,.hint-btn.hint-active{color:var(--paper-accent);border-color:#af7768}
+.sub-action-btn:hover:not(:disabled),.restart-btn:hover{color:var(--paper-accent);border-color:#af7768}
 .main-game-btn.start-btn{background:var(--paper-accent);border-color:var(--paper-accent);box-shadow:none;border-radius:3px}
 </style>

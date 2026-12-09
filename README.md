@@ -13,7 +13,7 @@
 
 ![宣纸棋馆：中国象棋的网页实跑画面](docs/images/paper-xiangqi.webp)
 
-五子棋、围棋人机不需要联网或 API Key。详见[四棋种说明](docs/paper-four-games.md)。
+五子棋、围棋人机不需要联网或 API Key。详见[四棋种说明](docs/paper-four-games.md)及[新棋种与公开引擎候选](docs/next-board-games.md)。
 
 ## Installation
 

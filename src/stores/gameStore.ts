@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { XiangqiBoard } from '../core/chess/board';
+import { chooseMoveGuide } from '../core/chess/moveGuide';
 import { sound } from '../core/sound';
 import { INITIAL_FEN, parseUciMove } from '../core/chess/fen';
 import { validatePositionBeforeEngine } from '../core/chess/validation';
@@ -74,6 +75,7 @@ export const useGameStore = defineStore('game', () => {
   const engineName = ref('Pikafish NNUE');
   const engineStatusText = ref('未就绪');
   const autoAnalysis = ref(false);
+  const moveGuideEnabled = ref(false);
 
   // AI & Analysis Watchdog Timers
   let aiWatchdogTimer: any = null;
@@ -161,6 +163,16 @@ export const useGameStore = defineStore('game', () => {
     }
     return true; // replay
   });
+
+  const moveGuide = computed(() => {
+    if (!moveGuideEnabled.value || !isUserTurn.value) return null;
+    boardVersion.value;
+    return chooseMoveGuide(board.value, selectedPos.value);
+  });
+
+  function toggleMoveGuide() {
+    moveGuideEnabled.value = !moveGuideEnabled.value;
+  }
 
   // Stabilized recommended arrow state
   const displayedAiArrow = ref<{ from: Position; to: Position } | null>(null);
@@ -1139,6 +1151,9 @@ export const useGameStore = defineStore('game', () => {
     currentStep,
     currentFen,
     autoAnalysis,
+    moveGuideEnabled,
+    moveGuide,
+    toggleMoveGuide,
 
     initEngine,
     selectSquare,

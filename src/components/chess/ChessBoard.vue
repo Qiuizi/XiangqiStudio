@@ -41,6 +41,9 @@
           >
             <path d="M 1 1 L 7 4 L 1 7 z" fill="#187853" />
           </marker>
+          <marker :id="guideMarkerId" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <path d="M 1 1 L 7 4 L 1 7 z" fill="#8e3a2c" />
+          </marker>
         </defs>
 
         <!-- 棋盘木纹底色板 -->
@@ -193,7 +196,9 @@
       <!-- 4. AI 推荐箭头层 (SVG Arrow Layer) -->
       <svg 
         v-if="aiArrow && aiArrowCoord" 
-        class="arrow-layer-svg" 
+        class="arrow-layer-svg"
+        :data-move-guide="isGuideArrow ? 'local' : undefined"
+        aria-hidden="true"
         :viewBox="`0 0 ${stageWidth} ${stageHeight}`"
         :width="stageWidth"
         :height="stageHeight"
@@ -203,10 +208,10 @@
           :y1="aiArrowCoord.from.y" 
           :x2="aiArrowCoord.to.x" 
           :y2="aiArrowCoord.to.y" 
-          stroke="#187853"
+          :stroke="isGuideArrow ? '#8e3a2c' : '#187853'"
           stroke-width="4.5" 
           stroke-linecap="round"
-          :marker-end="`url(#${arrowId})`"
+          :marker-end="`url(#${isGuideArrow ? guideMarkerId : arrowId})`"
           stroke-opacity="0.88"
         />
       </svg>
@@ -277,6 +282,7 @@ const props = defineProps<{
   inCheckKingPos: Position | null;
   flipped?: boolean;
   aiArrow?: { from: Position; to: Position } | null;
+  isGuideArrow?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -291,6 +297,7 @@ const gridRef = ref<SVGSVGElement | null>(null);
 const boardId = useId();
 const surfaceId = `${boardId}-surface`;
 const arrowId = `${boardId}-arrow`;
+const guideMarkerId = `${boardId}-guide-arrow`;
 const keyboardActive = ref(false);
 const keyboardPos = ref<Position>({ file: 4, rank: 0 });
 const keyboardLabel = computed(() => {
@@ -427,10 +434,14 @@ const checkKingCoord = computed(() => {
 // AI 推荐走法箭头坐标
 const aiArrowCoord = computed(() => {
   if (!props.aiArrow) return null;
-  return {
-    from: getCoord(props.aiArrow.from.file, props.aiArrow.from.rank),
-    to: getCoord(props.aiArrow.to.file, props.aiArrow.to.rank),
-  };
+  const { from, to } = props.aiArrow;
+  const start = getCoord(from.file, from.rank);
+  const end = getCoord(to.file, to.rank);
+  if (!props.isGuideArrow || !props.grid[to.rank]?.[to.file]) return { from: start, to: end };
+  // A capture arrow should end just outside the target stone, not behind its face.
+  const distance = Math.hypot(end.x - start.x, end.y - start.y);
+  const inset = distance ? Math.min(0.46, (pieceSize.value * 0.56) / distance) : 0;
+  return { from: start, to: { x: end.x - (end.x - start.x) * inset, y: end.y - (end.y - start.y) * inset } };
 });
 
 // 十字星位花点固定视觉位置 (视觉第 2, 3, 6, 7 行)

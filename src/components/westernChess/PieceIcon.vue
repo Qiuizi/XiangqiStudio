@@ -1,6 +1,20 @@
 <template>
   <svg viewBox="0 0 48 48" class="piece-icon" :class="side" aria-hidden="true" focusable="false">
-    <g class="silhouette">
+    <defs>
+      <linearGradient :id="finish" x1="8" y1="7" x2="43" y2="42" gradientUnits="userSpaceOnUse">
+        <stop stop-color="var(--piece-lit)"/>
+        <stop offset=".43" stop-color="var(--piece-mid)"/>
+        <stop offset=".73" stop-color="var(--piece-shade)"/>
+        <stop offset=".90" stop-color="var(--piece-edge)"/>
+        <stop offset="1" stop-color="var(--piece-mid)"/>
+      </linearGradient>
+      <linearGradient :id="foot" x2="0" y2="1">
+        <stop stop-color="var(--piece-shade)"/>
+        <stop offset=".37" stop-color="var(--piece-edge)"/>
+        <stop offset="1" stop-color="var(--piece-shade)"/>
+      </linearGradient>
+    </defs>
+    <g class="silhouette" :fill="`url(#${finish})`">
       <template v-if="kind === 'p'">
         <circle cx="24" cy="14" r="7" />
         <path d="M19 20h10l-1 4c0 4 2 8 7 11l-1 4H14l-1-4c5-3 7-7 7-11z" />
@@ -19,31 +33,42 @@
         <path d="M22 5h4v4h5v4h-5v5h-4v-5h-5V9h5z" />
         <path d="M24 20c-6-6-15-5-15 3 0 4 5 8 8 10l-4 4 1 2h20l1-2-4-4c3-2 8-6 8-10 0-8-9-9-15-3z" />
       </template>
-      <path d="M12 39h24l2 4H10z" />
+      <path d="M12 39h24l2 4H10z" :fill="`url(#${foot})`" />
     </g>
     <g class="detail" fill="none">
-      <path d="M15 38h18" />
+      <path class="rim" d="M15 37.3h18m-20 2.7h22" />
       <path v-if="kind === 'p'" d="M19 24h10" />
       <path v-if="kind === 'r'" d="M14 21h20m-17 11h14" />
       <path v-if="kind === 'b'" d="M20 23l7-7m-7 15h8" />
       <path v-if="kind === 'q'" d="M15 30h18m-16 4h14" />
       <path v-if="kind === 'k'" d="M24 20v8m-7 5h14" />
+      <path v-if="kind === 'n'" d="M26 12c5 2 9 6 9 12" class="relief" />
       <circle v-if="kind === 'n'" cx="20" cy="15.5" r="1" class="eye" />
     </g>
   </svg>
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue';
 import type { Color, PieceSymbol } from 'chess.js';
 defineProps<{ kind: PieceSymbol; side: Color }>();
+const base = useId();
+const finish = base + '-piece-finish';
+const foot = base + '-piece-foot';
 </script>
 
 <style scoped>
-.piece-icon { display: block; inline-size: 76%; block-size: 76%; pointer-events: none; }
+.piece-icon {
+  display: block; inline-size: 76%; block-size: 76%; pointer-events: none;
+  --piece-lit: #645c50; --piece-mid: #39332c; --piece-shade: #211c19; --piece-edge: #13100f;
+  --piece-outline: #1e1815; --piece-detail: #aba090;
+  filter: drop-shadow(0 1.3px 1px #26170f50);
+}
+.w { --piece-lit: #fff9e8; --piece-mid: #f3dfb5; --piece-shade: #c7a676; --piece-edge: #a17b4d; --piece-outline: #62452f; --piece-detail: #74563d; }
 .silhouette,.detail { stroke-linecap: round; stroke-linejoin: round; }
-.silhouette { fill: #25332e; stroke: #0e1815; stroke-width: 1.45; }
-.detail { color: #a8b8a5; stroke: currentColor; stroke-width: 1.35; }
-.w .silhouette { fill: #fff3d8; stroke: #55452e; }
-.w .detail { color: #846f50; }
-.eye { fill: currentColor; }
+.silhouette { stroke: var(--piece-outline); stroke-width: 1.4; }
+.detail { color: var(--piece-detail); stroke: currentColor; stroke-width: 1.15; }
+.rim { opacity: .70; stroke-width: .9; }
+.relief { opacity: .65; }
+.eye { fill: currentColor; stroke-width: .4; }
 </style>
