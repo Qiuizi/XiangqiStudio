@@ -204,7 +204,10 @@ onBeforeUnmount(cancelBot);
 .board svg,.points{position:absolute;inset:0;width:100%;height:100%}.points{display:grid;grid-template:repeat(var(--size),minmax(0,1fr))/repeat(var(--size),minmax(0,1fr))}
 .point{display:grid;place-items:center;padding:0;border:0;background:none;min-width:0;min-height:0;position:relative}.point:not([aria-disabled=true]){cursor:pointer}.point:focus-visible{z-index:1;outline:2px solid #97362c;outline-offset:-2px}
 .stone,.point.empty:not([aria-disabled=true]):hover::before{width:83%;aspect-ratio:1;display:block;border-radius:50%;pointer-events:none}.point.empty:not([aria-disabled=true]):hover::before{content:'';background:#4e32242b}
-.stone{box-shadow:0 2px 3px #2f1d1666}.black{background:radial-gradient(circle at 34% 28%,#59524a,#28211e 58%,#160f0d)}.white{background:radial-gradient(circle at 35% 25%,#fffdf5,#f1e6ce 58%,#bdad92)}.stone.dead{opacity:.36}
+.stone{box-sizing:border-box;border:1px solid var(--rim);box-shadow:inset 0 1px 1px var(--shine),inset 0 -1.5px 1px var(--edge),0 2px 3px #2f1d165c}
+.black{--rim:#221b17;--shine:#b9a99b67;--edge:#080604; background:radial-gradient(ellipse at 34% 23%,#7b6f61,#43382f 32%,#211a16 66%,#160f0d 90%)}
+.white{--rim:#aa916c;--shine:#fff;--edge:#9c856756; background:radial-gradient(ellipse at 34% 22%,#fffef8,#f5ecd8 47%,#dbc8a5 76%,#a58c6b)}
+.stone.dead{opacity:.36}
 .winning .stone{outline:2px solid #9e352a;outline-offset:-1px}.latest .stone{animation:place .15s ease-out}.latest:after{content:'';position:absolute;width:17%;aspect-ratio:1;border-radius:50%;background:#d85b43;pointer-events:none}
 @keyframes place{from{transform:scale(.80)}to{transform:scale(1)}}@media(prefers-reduced-motion:reduce){.latest .stone{animation:none}}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.actions button,.result button,select{border:1px solid var(--paper-line);background:#faf3e6;color:var(--paper-ink);border-radius:3px;padding:6px 12px;font:inherit}.actions button,.result button{cursor:pointer}.actions button:last-child{color:white;background:var(--paper-accent);border-color:var(--paper-accent)}button:disabled{opacity:.5;cursor:not-allowed}

@@ -49,11 +49,12 @@ const character = computed(() => {
   border-radius: 50%;
   box-sizing: border-box;
   font: 800 clamp(12px, 4.6cqw, 70px)/1 "KaiTi", "STKaiti", "Noto Serif CJK SC", serif;
-  border: 1px solid #ad8654;
-  background: radial-gradient(circle at 36% 27%, #fff4d7, #e5c292 75%, #d4ac74);
-  box-shadow: 0 2px 1px #5c4122b3, 0 3px 5px #3923184d;
+  border: 1px solid #946c3d;
+  background: radial-gradient(circle at 34% 22%, #fff6df 2%, #efd2a6 54%, #d6aa73 89%);
+  box-shadow: inset 0 1px 1px #fff8e5, inset 0 -2px 1px #94633977, 0 2px 0 #95683d, 0 4px 5px #43281752;
   user-select: none;
-  color: #18382e;
+  color: #2a2721;
+  text-shadow: 0 1px #fff5d9;
   transition: transform 125ms ease-out;
 }
 .piece-disc.red { color: #a92e27; }
@@ -62,7 +63,8 @@ const character = computed(() => {
   position: absolute;
   inset: 8%;
   border: 1px solid currentColor;
-  opacity: .33;
+  opacity: .41;
+  box-shadow: inset 0 1px 1px #69492940, 0 1px #fff5d6af;
   border-radius: inherit;
   pointer-events: none;
 }
