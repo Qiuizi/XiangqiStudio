@@ -92,11 +92,11 @@ const blackHeightPercent = computed(() => 100 - redHeightPercent.value);
 }
 
 .black-fill {
-  background: linear-gradient(180deg, #161719 0%, #2c2d33 100%);
+  background: #303931;
 }
 
 .red-fill {
-  background: linear-gradient(180deg, #b02424 0%, #e84545 100%);
+  background: #a45143;
 }
 
 .eval-score-badge {

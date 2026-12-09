@@ -1,87 +1,20 @@
 <template>
   <div class="player-panel">
-    <!-- 1. 顶部区域：红黑双方对弈信息卡 -->
     <div class="players-section">
-      <!-- 红方选手卡 -->
-      <div 
-        class="player-card red-card"
-        :class="{ 'is-active-turn': gameStore.activeColor === 'red' }"
-      >
-        <div class="card-avatar red-avatar">
-          <span>帥</span>
-        </div>
-        <div class="card-info">
-          <div class="player-title-row">
-            <span class="player-name">
-              {{ gameStore.playerSide === 'red' && gameStore.gameMode === 'pve' ? '玩家 (执红)' : gameStore.gameMode === 'pve' ? '皮卡鱼 AI (执红)' : '红方玩家' }}
-            </span>
-            <span v-if="gameStore.activeColor === 'red'" class="turn-indicator red-indicator">
-              行棋中
-            </span>
-          </div>
-          <div class="player-sub-text">
-            <span class="side-tag red-tag">先行</span>
-            <span class="motto-text">进取如火 · 执红当先</span>
-          </div>
-        </div>
+      <div class="player-card" :class="{ 'is-active-turn': gameStore.activeColor === 'red' }">
+        <span class="player-dot red-dot" aria-hidden="true"></span>
+        <span class="player-name">{{ gameStore.gameMode !== 'pve' ? '红方' : gameStore.playerSide === 'red' ? '玩家 · 红方' : '皮卡鱼 · 红方' }}</span>
+        <span v-if="gameStore.activeColor === 'red'" class="turn-indicator">{{ gameStore.isAiThinking ? '计算中' : '行棋中' }}</span>
       </div>
-
-      <!-- VS 对弈衔接装饰条 -->
-      <div class="versus-divider">
-        <span class="divider-line"></span>
-        <span class="versus-badge">楚汉对决</span>
-        <span class="divider-line"></span>
-      </div>
-
-      <!-- 黑方选手卡 -->
-      <div 
-        class="player-card black-card"
-        :class="{ 'is-active-turn': gameStore.activeColor === 'black' }"
-      >
-        <div class="card-avatar black-avatar">
-          <span>將</span>
-        </div>
-        <div class="card-info">
-          <div class="player-title-row">
-            <span class="player-name">
-              {{ gameStore.playerSide === 'black' && gameStore.gameMode === 'pve' ? '玩家 (执黑)' : gameStore.gameMode === 'pve' ? '皮卡鱼 AI (执黑)' : '黑方玩家' }}
-            </span>
-            <span v-if="gameStore.activeColor === 'black'" class="turn-indicator black-indicator">
-              {{ gameStore.isAiThinking ? '计算中' : '行棋中' }}
-            </span>
-          </div>
-          <div class="player-sub-text">
-            <span class="side-tag black-tag">后手</span>
-            <span v-if="gameStore.isAiThinking" class="ai-thinking-text">
-              正在搜索深度 {{ gameStore.engineInfo.depth }}...
-            </span>
-            <span v-else class="motto-text">沉稳如水 · 计策深远</span>
-          </div>
-        </div>
+      <div class="player-card" :class="{ 'is-active-turn': gameStore.activeColor === 'black' }">
+        <span class="player-dot" aria-hidden="true"></span>
+        <span class="player-name">{{ gameStore.gameMode !== 'pve' ? '黑方' : gameStore.playerSide === 'black' ? '玩家 · 黑方' : '皮卡鱼 · 黑方' }}</span>
+        <span v-if="gameStore.activeColor === 'black'" class="turn-indicator">{{ gameStore.isAiThinking ? '计算中' : '行棋中' }}</span>
       </div>
     </div>
-
-    <!-- 2. 中间区域：对局阶段与盘况印鉴 -->
     <div class="match-status-card">
-      <div class="status-header">
-        <span class="status-header-title">盘况信息</span>
-        <span class="status-badge" :class="matchStatusBadgeClass">
-          {{ matchStatusText }}
-        </span>
-      </div>
-
-      <div class="status-grid">
-        <div class="status-grid-item">
-          <span class="item-label">当前回合</span>
-          <span class="item-value">第 {{ gameStore.board.fullMove }} 回合</span>
-        </div>
-        <div class="status-grid-item">
-          <span class="item-label">当前走棋</span>
-          <span class="item-value" :class="gameStore.activeColor === 'red' ? 'color-red' : 'color-black'">
-            {{ gameStore.activeColor === 'red' ? '红方行棋' : '黑方行棋' }}
-          </span>
-        </div>
-      </div>
+      <span>第 {{ gameStore.board.fullMove }} 回合</span>
+      <span class="status-badge" :class="matchStatusBadgeClass">{{ matchStatusText }}</span>
     </div>
 
     <!-- 3. 底部区域：对局功能操作（主次分级清晰） -->
@@ -299,252 +232,18 @@ function handleResign() {
   user-select: none;
 }
 
-/* 1. 双方选手卡 */
-.players-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: rgba(19, 35, 28, 0.82);
-  border: 1px solid #30443b;
-  border-radius: 12px;
-  padding: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-
-.player-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(25, 45, 37, 0.6);
-  border: 1px solid #452916;
-  position: relative;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.player-card.is-active-turn {
-  border-color: #a9cfba;
-  background: rgba(40, 63, 51, 0.9);
-  box-shadow: 0 0 14px rgba(212, 175, 55, 0.3), inset 0 0 8px rgba(212, 175, 55, 0.1);
-}
-
-.card-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: 'Kaiti', 'STKaiti', serif;
-  font-size: 20px;
-  font-weight: bold;
-  flex-shrink: 0;
-  border: 1.5px solid #a9cfba;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-}
-
-.red-avatar {
-  background: radial-gradient(circle, #b02424 0%, #680d0d 100%);
-  color: #fff4d6;
-}
-
-.black-avatar {
-  background: radial-gradient(circle, #383a42 0%, #151619 100%);
-  color: #f0ede6;
-}
-
-.card-info {
-  display: flex;
-  flex-direction: column;
-  flex-grow: 1;
-  min-width: 0;
-}
-
-.player-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.player-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #f3ebd7;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.turn-indicator {
-  font-size: 10px;
-  font-weight: bold;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid;
-}
-
-.red-indicator {
-  background: rgba(176, 36, 36, 0.35);
-  border-color: #e04848;
-  color: #ff9e9e;
-}
-
-.black-indicator {
-  background: rgba(60, 64, 75, 0.5);
-  border-color: #8c92a4;
-  color: #dbe0f0;
-}
-
-.player-sub-text {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  margin-top: 3px;
-}
-
-.side-tag {
-  font-size: 9px;
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-
-.red-tag {
-  background: rgba(176, 36, 36, 0.3);
-  color: #ff9494;
-}
-
-.black-tag {
-  background: rgba(60, 64, 75, 0.4);
-  color: #cfd4e3;
-}
-
-.motto-text {
-  color: #a1b5a9;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-thinking-text {
-  color: #eccb81;
-  font-weight: 500;
-  animation: pulseText 1.5s infinite;
-}
-
-.versus-divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 2px 0;
-}
-
-.divider-line {
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #3b5649, transparent);
-}
-
-.versus-badge {
-  font-size: 10px;
-  color: #a1b5a9;
-  font-family: 'Kaiti', serif;
-  letter-spacing: 2px;
-}
-
-/* 2. 盘况信息卡 */
-.match-status-card {
-  background: rgba(16, 29, 24, 0.82);
-  border: 1px solid #30443b;
-  border-radius: 10px;
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.status-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid #22382f;
-  padding-bottom: 6px;
-}
-
-.status-header-title {
-  font-size: 11px;
-  color: #9fb2a6;
-  font-weight: 600;
-}
-
-.status-badge {
-  font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-weight: bold;
-}
-
-.badge-ready {
-  background: rgba(60, 120, 80, 0.25);
-  color: #8de0a6;
-  border: 1px solid #3d8c58;
-}
-
-.badge-battle {
-  background: rgba(180, 120, 30, 0.25);
-  color: #eccb81;
-  border: 1px solid #b8860b;
-}
-
-.badge-check {
-  background: rgba(220, 40, 40, 0.3);
-  color: #ff6666;
-  border: 1px solid #e03030;
-  animation: pulseCheck 1s infinite alternate ease-in-out;
-}
-
-.badge-win {
-  background: rgba(212, 175, 55, 0.3);
-  color: #fff2b2;
-  border: 1px solid #a9cfba;
-}
-
-.status-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.status-grid-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.item-label {
-  font-size: 10px;
-  color: #9fb2a6;
-}
-
-.item-value {
-  font-size: 12px;
-  color: #f3ebd7;
-  font-weight: 500;
-}
-
-.color-red {
-  color: #ff8585;
-  font-weight: bold;
-}
-
-.color-black {
-  color: #9cb5db;
-  font-weight: bold;
-}
+/* Match status */
+.players-section{display:flex;flex-direction:column;border-bottom:1px solid var(--paper-line);padding-bottom:7px;gap:3px}
+.player-card{display:flex;align-items:center;min-width:0;gap:9px;padding:8px 7px;border-radius:4px}
+.player-card.is-active-turn{background:var(--paper-wash)}
+.player-dot{width:9px;height:9px;border-radius:50%;background:#303931;flex:none}
+.red-dot{background:#a34738}
+.player-name{font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.turn-indicator{font-size:13px;color:var(--paper-accent);margin-left:auto;white-space:nowrap}
+.match-status-card{display:flex;justify-content:space-between;align-items:center;gap:5px;color:var(--paper-muted);font-size:13px}
+.status-badge{font-size:13px;color:var(--paper-ink)}
+.status-badge.badge-check,.status-badge.badge-error{color:#91372b}
+.status-badge.badge-win,.status-badge.badge-ready{color:var(--paper-accent)}
 
 /* 3. 对局操作区域 */
 .actions-container {
@@ -875,16 +574,8 @@ function handleResign() {
 }
 
 
-/* 宣纸棋馆：保留控制与模态框，减轻棋局旁的卡片装饰。 */
-.players-section,.match-status-card{background:transparent;border:0;border-bottom:1px solid var(--paper-line);border-radius:0;box-shadow:none;padding:5px 0 11px}
-.player-card,.player-card.is-active-turn{background:none;border:1px solid var(--paper-line);border-radius:3px;box-shadow:none}
-.player-card.is-active-turn{background:var(--paper-wash);border-color:#ac8b64}
-.player-name,.item-value{color:var(--paper-ink)}
-.motto-text,.versus-badge,.item-label,.status-header-title{color:var(--paper-muted)}
-.versus-divider{display:none}.status-header{border-color:var(--paper-line)}
-.status-badge.badge-ready{color:#285847}.status-badge.badge-battle{color:#744c16}.status-badge.badge-check,.color-red{color:#9a2925}.status-badge.badge-win{color:#6c461a}.color-black{color:#3b4a50}
-.red-indicator,.red-tag{color:#862b22;background:#edd3c3}.black-indicator,.black-tag{color:#38434a;background:#e2d8c9}
-.sub-action-btn,.restart-btn{background:#faf3e6;border-color:var(--paper-line);color:var(--paper-ink);border-radius:3px}
-.sub-action-btn:hover:not(:disabled),.restart-btn:hover{color:var(--paper-accent);border-color:#af7768}
-.main-game-btn.start-btn{background:var(--paper-accent);border-color:var(--paper-accent);box-shadow:none;border-radius:3px}
+/* Match controls on the light surface */
+.sub-action-btn,.restart-btn{background:var(--paper-surface);border-color:var(--paper-line);color:var(--paper-ink);border-radius:4px;font-size:13px}
+.sub-action-btn:hover:not(:disabled),.restart-btn:hover{color:var(--paper-accent);border-color:#819782}
+.main-game-btn.start-btn{background:var(--paper-accent);border-color:var(--paper-accent);box-shadow:none;border-radius:4px}
 </style>

@@ -1,24 +1,41 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="象棋研究室 · 宣纸棋馆。免登录试玩中国象棋、国际象棋、五子棋和围棋。">
-<link rel="icon" href="./play/xiangqi.svg">
-<link rel="stylesheet" href="./site.css">
-<title>象棋研究室 · 宣纸棋馆</title>
-<header class="top"><a class="brand" href="./"><span>象</span> 象棋研究室</a><nav aria-label="官网导航"><a href="#games">四种棋局</a><a href="https://github.com/Qiuizi/XiangqiStudio">GitHub</a></nav></header>
-<main>
-  <section class="hero">
-    <div class="intro"><p class="kicker">XIANGQI STUDIO · 本地棋室</p><h1>宣纸棋馆</h1><p class="lead">一张棋桌，四种棋局。</p><p>从楚河汉界到黑白十九路。打开网页就能同屏下棋，不用注册。五子棋和围棋还可以和电脑过招。</p><div class="links"><a class="primary" href="./play/">打开棋馆 <span aria-hidden="true">→</span></a><a class="secondary" href="https://github.com/Qiuizi/XiangqiStudio/releases/latest">Windows 历史发行版</a></div></div>
-    <figure><img src="./images/paper-xiangqi.webp" width="866" height="609" alt="宣纸界面的中国象棋实跑界面，棋盘左侧、对局控制右侧"><figcaption>中国象棋 · 网页实跑画面</figcaption></figure>
-  </section>
-  <section id="games" class="games" aria-labelledby="games-title"><div class="heading"><p class="kicker">THE FOUR BOARDS</p><h2 id="games-title">选择一局</h2></div><div class="list">
-    <a href="./play/?game=xiangqi"><span class="glyph" aria-hidden="true">象</span><span><strong>中国象棋</strong><small>同屏对弈、棋谱复盘、残局研究</small></span><span aria-hidden="true">→</span></a>
-    <a href="./play/?game=chess"><span class="glyph" aria-hidden="true">♞</span><span><strong>国际象棋</strong><small>标准规则、同屏双人、PGN 导出</small></span><span aria-hidden="true">→</span></a>
-    <a href="./play/?game=gomoku"><span class="glyph" aria-hidden="true">五</span><span><strong>五子棋</strong><small>15 路自由规则、同屏或入门人机</small></span><span aria-hidden="true">→</span></a>
-    <a href="./play/?game=go"><span class="glyph" aria-hidden="true">围</span><span><strong>围棋</strong><small>9 / 13 / 19 路、同屏或入门人机</small></span><span aria-hidden="true">→</span></a>
-  </div></section>
-  <p class="note">皮卡鱼和 Stockfish 需要桌面版。GitHub Releases 的现有 Windows 安装包不包含本页展示的新版网页功能。</p>
-</main>
-<footer><span>象棋研究室 · Qiuizi</span><a href="https://github.com/Qiuizi/XiangqiStudio">源码与项目说明</a></footer>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="象棋研究室。在线试玩中国象棋、国际象棋、五子棋和围棋。">
+  <title>宣纸棋馆 – 象棋研究室</title>
+  <link rel="icon" type="image/svg+xml" href="./play/xiangqi.svg">
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body>
+  <a class="skip-link" href="#games">跳到棋种选择</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="./" aria-current="page">
+        <img src="./play/xiangqi.svg" width="30" height="30" alt="">
+        <span>象棋研究室</span>
+      </a>
+      <nav class="resources" aria-label="项目">
+        <a href="https://github.com/Qiuizi/XiangqiStudio/releases/latest" aria-label="Windows 历史版本">Windows 旧版</a>
+        <a href="https://github.com/Qiuizi/XiangqiStudio">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell home">
+    <section class="directory" aria-labelledby="title">
+      <h1 id="title">棋馆</h1>
+      <nav class="games" id="games" aria-label="棋种">
+        <a href="./play/?game=xiangqi">中国象棋</a>
+        <a href="./play/?game=chess">国际象棋</a>
+        <a href="./play/?game=gomoku">五子棋</a>
+        <a href="./play/?game=go">围棋</a>
+      </nav>
+    </section>
+    <figure class="preview">
+      <img src="./images/paper-xiangqi.webp" width="833" height="920" alt="中国象棋开局棋盘" fetchpriority="high">
+    </figure>
+  </main>
+</body>
 </html>

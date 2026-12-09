@@ -2,7 +2,6 @@
   <section class="western-view">
     <div class="workspace">
       <div class="board-area">
-        <div class="board-caption"><span>STANDARD CHESS</span><span>{{ flipped ? '黑方视角' : '白方视角' }}</span></div>
         <div ref="boardEl" class="chessboard" role="group" aria-label="国际象棋棋盘">
           <div class="board-grid">
             <button
@@ -31,9 +30,8 @@
 
       <aside class="chess-panel">
         <header class="western-header">
-          <p class="eyebrow">宣纸棋馆 / 02</p>
+
           <h1>国际象棋</h1>
-          <p class="hint">标准 8×8。可同屏对弈，或用 Stockfish 练棋。</p>
         </header>
         <div class="turn-card" aria-live="polite">
           <span class="turn-dot" :class="turn"></span><strong>{{ status }}</strong>
@@ -41,7 +39,7 @@
         <label class="field">对局模式
           <select v-model="mode" @change="resetGame">
             <option value="local">同屏双人</option>
-            <option value="engine" :disabled="!desktop">人机对弈（执白）</option>
+            <option value="engine" :disabled="!desktop">{{ desktop ? '人机对弈（执白）' : '人机对弈（仅桌面端）' }}</option>
           </select>
         </label>
         <details v-if="mode === 'engine'" class="engine-details" open>
@@ -55,7 +53,6 @@
           <p class="hint">先<a :href="STOCKFISH_RELEASES" target="_blank" rel="noopener noreferrer" @click.prevent="openStockfishReleases">下载官方发行包</a>并解压。选择的是可执行程序，不是 ZIP。</p>
           <button v-if="canRetry" class="text-btn" @click="playEngine">重试 AI 落子</button>
         </details>
-        <p v-else-if="!desktop" class="hint">网页可同屏对弈。Stockfish 人机模式需在桌面端运行。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
         <div class="actions">
@@ -79,10 +76,9 @@
             </div>
           </div>
         </div>
-        <div class="moves">
+        <div v-if="history.length" class="moves">
           <h2>棋谱 <small>{{ history.length }} 步</small></h2>
-          <p v-if="history.length === 0" class="hint">走出第一步后会显示在这里。</p>
-          <ol v-else>
+          <ol>
             <li v-for="(pair, index) in turns" :key="index"><span>{{ index + 1 }}.</span><strong>{{ pair[0] }}</strong><strong>{{ pair[1] }}</strong></li>
           </ol>
         </div>
@@ -315,11 +311,9 @@ function downloadPgn() {
 
 <style scoped>
 .western-view { overflow: auto; flex: 1; padding: clamp(20px,5vh,44px) clamp(14px, 5vw, 84px) 34px; color-scheme: light; min-width: 0; color: var(--paper-ink); }
-.western-header { padding-top: 16px; }
-.eyebrow { margin: 0; color: var(--paper-muted); font-size: 11px; letter-spacing: .18em; }
-h1 { margin: 2px 0 0; font: 700 clamp(38px,5vw,65px)/1.14 var(--paper-serif); margin: 7px 0; }
+.western-header { padding-bottom: 4px; }
+h1 { margin: 0; font: var(--section-title); letter-spacing: -.025em; }
 .workspace { max-width: 1048px; margin: auto; display: grid; grid-template-columns: minmax(0, clamp(320px, calc(100dvh - 158px), 568px)) minmax(240px, 1fr); align-items: start; gap: clamp(26px, 6vw, 76px); }
-.board-caption { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 11px; letter-spacing: .12em; color: var(--paper-muted); }
 .chessboard { position: relative; box-sizing: border-box; inline-size: 100%; aspect-ratio: 1; border: 2px solid #aa7e49; border-radius: 2px; overflow: hidden; box-shadow: 0 9px 26px #76562e32; }
 .board-grid { position: absolute; inset: 0; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); }
 .square { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; background: #f1d8ad; border: 0; padding: 0; color: #173b30; cursor: pointer; }
@@ -333,17 +327,17 @@ h1 { margin: 2px 0 0; font: 700 clamp(38px,5vw,65px)/1.14 var(--paper-serif); ma
 .rank-label,.file-label { position: absolute; font: 700 10px/1 ui-monospace, monospace; pointer-events: none; }
 .rank-label { top: 4px; left: 4px; }.file-label { bottom: 4px; right: 4px; }
 .chess-panel { display: grid; gap: 13px; min-width: 0; }
-.turn-card { display: flex; gap: 9px; align-items: center; border-block: 1px solid var(--paper-line); padding-block: 10px; font: 700 20px var(--paper-serif); }
+.turn-card { display: flex; gap: 9px; align-items: center; border-block: 1px solid var(--paper-line); padding-block: 10px; font: 650 18px var(--ui-font); }
 .turn-dot { width: 12px; height: 12px; border-radius: 50%; background: #111c17; border: 1px solid var(--paper-muted); }
 .turn-dot.w { background: #fff8e4; }
 .field { display: grid; gap: 5px; color: var(--paper-muted); font-size: 13px; }
-input:not([type=range]),select { border: 1px solid var(--paper-line); border-radius: 6px; background: #faf3e6; color: var(--paper-ink); padding: 8px; min-width: 0; }
+input:not([type=range]),select { border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper-surface); color: var(--paper-ink); padding: 8px; min-width: 0; }
 input[type=range] { accent-color: var(--paper-accent); }
 .engine-details { display: grid; padding: 10px; border: 1px solid var(--paper-line); border-radius: 8px; }
 .engine-details > * + * { margin-top: 8px; }
 summary { cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-.actions button,.text-btn { padding: 6px 11px; border: 1px solid var(--paper-line); border-radius: 6px; background: #faf3e6; color: var(--paper-ink); cursor: pointer; }
+.actions button,.text-btn { padding: 6px 11px; border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper-surface); color: var(--paper-ink); cursor: pointer; }
 .actions button:nth-child(3) { background: var(--paper-accent); color: #fff; border-color: var(--paper-accent); }
 .actions button:disabled { opacity: .45; cursor: default; }
 .moves h2 { font-size: 15px; margin: 0 0 6px; }.moves small { font-weight: 400; color: var(--paper-muted); }
@@ -362,7 +356,7 @@ summary { cursor: pointer; }
   box-shadow: 0 14px 55px #25160d55;
 }
 .promotion-dialog::backdrop { background: #34231677; }
-.promotion-dialog h2 { font: 700 23px var(--paper-serif); margin: 0; }
+.promotion-dialog h2 { font: 650 22px var(--ui-font); margin: 0; }
 .promotion-dialog p { color: var(--paper-muted); font-size: 13px; margin: 6px 0 13px; }
 .promotion-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .promotion-options button {

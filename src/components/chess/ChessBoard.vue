@@ -25,9 +25,9 @@
         <defs>
           <!-- 棋盘整体暖质实木底纹渐变 -->
           <radialGradient :id="surfaceId" cx="50%" cy="50%" r="72%">
-            <stop offset="0%" stop-color="#f7e9cc" />
-            <stop offset="55%" stop-color="#e5c69c" />
-            <stop offset="100%" stop-color="#cfa776" />
+            <stop offset="0%" stop-color="#f4e6ca" />
+            <stop offset="55%" stop-color="#dac3a0" />
+            <stop offset="100%" stop-color="#c2a279" />
           </radialGradient>
 
           <!-- AI 推荐走法金色箭头标 -->
@@ -580,7 +580,7 @@ onUnmounted(() => {
   container-type: inline-size;
   border-radius: 3px;
   box-shadow: 
-    0 9px 26px #76562e40,
+    0 12px 26px -14px #5e472e90,
     inset 0 1px 1px rgba(255, 255, 255, 0.18);
   border: 5px solid #a67b49;
   background: #a67b49;

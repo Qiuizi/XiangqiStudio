@@ -20,10 +20,8 @@
         <!-- Header & Mode Switcher -->
         <div class="panel-header">
           <div class="header-title-box">
-            <h3 class="panel-title">复盘打谱与推演</h3>
-            <span class="active-mode-badge" :class="replayStore.mode">
-              {{ replayStore.mode === 'manual' ? '手动打谱中' : '棋谱回放中' }}
-            </span>
+            <h3 class="panel-title">复盘</h3>
+
           </div>
 
           <!-- 双模式切换按钮组 -->
@@ -49,15 +47,6 @@
           </div>
         </div>
 
-        <!-- 模式说明与动态提示 -->
-        <p class="panel-desc">
-          <template v-if="replayStore.mode === 'manual'">
-            💡 <strong>手动打谱</strong>：直接点击棋子落子，红黑自动交替；若在历史节点走出新招，将自动派生为变化分支，不破坏原主线。
-          </template>
-          <template v-else>
-            🔍 <strong>棋谱回放</strong>：只读浏览历史局面，支持步进、跳转；切至手动打谱可走出不同变化。
-          </template>
-        </p>
 
         <!-- Current Step Info & Branch Indicator -->
         <div class="step-summary-box">
@@ -835,4 +824,7 @@ onMounted(() => {
   .replay-board-area{flex:none;height:clamp(350px,calc(100vw * 1.1),620px);width:100%}
   .replay-controls-panel{width:100%;height:auto;overflow:visible}
 }
+
+/* Let the board and the tool panel remain separate surfaces. */
+.panel-card { background: #26312a; box-shadow: none; border-color: #405146; }
 </style>

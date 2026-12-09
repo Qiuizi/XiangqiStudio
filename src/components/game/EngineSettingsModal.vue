@@ -6,8 +6,7 @@
         <div class="header-title-box">
           <Cpu :size="20" class="header-icon" />
           <div class="header-text">
-            <h3>皮卡鱼 (Pikafish) 引擎专业控制中心</h3>
-            <span class="header-subtitle">专业中国象棋引擎算力调度、搜索限制与 UCI 深度配置</span>
+            <h3>皮卡鱼引擎设置</h3>
           </div>
         </div>
         <button class="close-btn" @click="closeModal">
