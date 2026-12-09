@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Xiangqi Studio</title>
+  <title>CEL · Chess Engine Lab</title>
   <rect x="1" y="1" width="62" height="62" rx="14" fill="#202521"/>
   <path d="M17 38V20a3 3 0 0 1 3-3h18M47 26v18a3 3 0 0 1-3 3H26M18 18l6 6m16 16 6 6" fill="none" stroke="#f2efe7" stroke-width="4.5" stroke-linecap="round"/>
   <circle cx="32" cy="32" r="6.5" fill="#f2efe7"/>

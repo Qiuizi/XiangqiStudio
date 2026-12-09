@@ -8,7 +8,7 @@ assignees: ''
 
 ## Environment
 
-- Xiangqi Studio version:
+- CEL version:
 - Operating system:
 
 ## Steps to reproduce

@@ -4,7 +4,7 @@ Issues and pull requests are welcome. Please keep changes focused and describe t
 
 ## Report an issue
 
-Use the issue templates to report a reproducible bug or propose an improvement. Include the Xiangqi Studio version, operating system, steps to reproduce, expected behavior, and actual behavior. Remove personal information from logs before sharing them.
+Use the issue templates to report a reproducible bug or propose an improvement. Include the CEL version, operating system, steps to reproduce, expected behavior, and actual behavior. Remove personal information from logs before sharing them.
 
 ## Submit a pull request
 

@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root=process.env.PREVIEW_URL || 'http://127.0.0.1:4173/XiangqiStudio/play/';
+const root=process.env.PREVIEW_URL || 'http://127.0.0.1:4173/CEL/play/';
 async function run(){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{

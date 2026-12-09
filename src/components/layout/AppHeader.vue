@@ -1,7 +1,7 @@
 <template>
   <header class="app-header">
     <button class="brand" type="button" aria-label="返回棋类大厅" @click="$emit('change-view', 'lobby')">
-      <img :src="brandIcon" width="30" height="30" alt="" /><span>象棋研究室</span>
+      <img :src="brandIcon" width="30" height="30" alt="" /><span>CEL</span>
     </button>
     <nav class="game-tabs" aria-label="棋种">
       <button v-for="entry in gameEntries" :key="entry.view" type="button"
