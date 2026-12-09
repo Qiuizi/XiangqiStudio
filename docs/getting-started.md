@@ -1,0 +1,33 @@
+# 开始使用 CEL
+
+[在线试玩](https://qiuizi.github.io/CEL/play/) · [引擎配置](engine-setup.md) · [返回仓库](../README.md)
+
+## 网页：第一局和第一次分析
+
+1. 打开[棋馆](https://qiuizi.github.io/CEL/play/)，在顶部选择棋种。
+2. 同一设备上两人轮流走棋，选「同屏双人」；想让电脑应手，选对应的「人机对弈」。网页版中国象棋要从「开局设置」或「重新开局」里选「人机对弈（内置）」。
+3. 想看当前局面，不必切到人机模式：**中国象棋**点「AI 分析 → 开始分析」；**国际象棋**点「分析当前局面」；**五子棋／围棋**点「分析局面」。
+
+国际象棋首次使用 Stockfish.js 会从本站加载约 1.9 MB 的引擎文件；计算在浏览器里完成。五子棋、围棋的网页候选分数用于排序，不是胜率。
+
+## 从源码运行桌面版
+
+当前四棋种版未发布新的 Windows 安装包。下列步骤启动的是仓库源码，不是历史发行包。
+
+1. 安装 **Node.js 24**、**pnpm 11.9.0**，并按 [Tauri 2 的平台要求](https://v2.tauri.app/start/prerequisites/#windows)配置 Rust 和构建工具。Windows 需要 MSVC C++ 构建工具与 WebView2。
+2. 在 PowerShell 或终端运行：
+
+   ```bash
+   git clone https://github.com/Qiuizi/CEL.git
+   cd CEL
+   pnpm install --frozen-lockfile
+   pnpm tauri dev
+   ```
+
+3. 根据棋种打开[引擎配置指南](engine-setup.md#桌面版)。Rapfi 和 KataGo 需要另外下载；KataGo 还需要模型与分析配置。
+
+只想改前端或本机预览网页时，安装依赖后运行 `pnpm dev`，不必先装原生引擎。需要自行打包时，用 `pnpm tauri build`；这不会向 GitHub 上传发行包。
+
+## 我已经装了 Xiangqi Studio
+
+[历史发行版 v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 是原来的中国象棋程序，不会因为仓库改名而自动升级成 CEL 四棋种版。已安装的旧版可以继续使用；新版用网页试玩，或按以上步骤从源码启动。

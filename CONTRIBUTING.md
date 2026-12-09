@@ -1,29 +1,22 @@
-# Contributing
+# 贡献指南
 
-Issues and pull requests are welcome. Please keep changes focused and describe the behavior you observed.
+[报告缺陷或提出建议](https://github.com/Qiuizi/CEL/issues/new/choose) · [开发与部署](docs/README.md)
 
-## Report an issue
+## 报告问题
 
-Use the issue templates to report a reproducible bug or propose an improvement. Include the CEL version, operating system, steps to reproduce, expected behavior, and actual behavior. Remove personal information from logs before sharing them.
+先确认问题发生在 **在线网页、当前桌面源码，还是历史安装包**。提交时写清棋种、对局模式和引擎来源；如果能在某个局面稳定复现，附 FEN、PGN 或最短落子序列。引擎问题请注明程序版本、Web 或原生通道、完整报错，并删去日志里的账号、令牌和私人路径。
 
-## Submit a pull request
+## 提交改动
 
-1. Open or link an issue when the change affects user-visible behavior.
-2. Create a focused branch from `main`.
-3. Keep the change limited to its stated purpose and update documentation when needed.
-4. Run `pnpm test` and `pnpm build` locally.
-5. Open a pull request against `main`, explain the change, and report the checks you ran.
-
-## Development environment
-
-- Node.js 24
-- pnpm 11 (the repository pins pnpm 11.9.0 in `package.json`)
-- Rust toolchain and platform prerequisites required by Tauri 2
+1. 从最新 `main` 建分支。每个 PR 聚焦一件事，说明改动前后的行为。
+2. 使用 Node.js 24、pnpm 11.9.0；桌面开发另需 [Tauri 2 工具链](https://v2.tauri.app/start/prerequisites/)。
+3. 按改动范围运行测试，并把**实际跑过的命令、平台与结果**写进 PR。界面改动附截图；棋规或引擎改动附可复现局面和预期。
+4. 如果更新了网页功能，同步重建 [Pages 棋馆产物](docs/README.md#更新-github-pages)。不要把下载的模型、未授权资源或本地构建缓存提交上来。
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm test
 pnpm build
 ```
 
-For the desktop application, use `pnpm tauri dev`. A platform release build uses `pnpm tauri build` and requires that platform's Tauri build dependencies.
+全量测试含运行 Windows Pikafish 可执行文件的用例，以 Windows CI 为准。没有 Windows 环境时可用 `pnpm exec vitest run tests/<相关测试文件>.test.ts` 跑针对性测试，并在 PR 说明没有覆盖的原生路径。纯文档改动至少检查链接、截图和命令是否与当前版本一致。

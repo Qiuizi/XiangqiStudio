@@ -1,9 +1,12 @@
-## Summary
+## 改了什么
 
-## Verification
+- 用户能看到什么变化？
+- 关联 Issue（如有）：
 
-- [ ] `pnpm test`
-- [ ] `pnpm build`
-- [ ] Documentation updated when relevant
+## 怎么验证
 
-## Notes for reviewers
+- 平台、浏览器或引擎版本：
+- 实际执行的测试与结果：
+- 未验证的情况：
+
+涉及界面可附截图；涉及棋规或引擎可附复现局面。改动影响在线棋馆时，请确认是否需要重建 `docs/play/`。

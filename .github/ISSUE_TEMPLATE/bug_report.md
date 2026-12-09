@@ -1,25 +1,29 @@
 ---
-name: Bug report
-about: Report a reproducible problem
-title: "[Bug]: "
+name: 报告缺陷
+about: 棋规、引擎、界面或安装异常
+title: "[Bug] "
 labels: bug
 assignees: ''
 ---
 
-## Environment
+## 发生在哪里
 
-- CEL version:
-- Operating system:
+- 版本：在线网页 / 桌面源码（提交号）/ 历史 Windows 安装包
+- 系统与浏览器（如适用）：
+- 棋种、对局模式与引擎来源（内置 / WASM / 原生）：
 
-## Steps to reproduce
+## 最短复现步骤
 
 1.
 2.
 
-## Expected behavior
+如与特定局面有关，可附 FEN、PGN 或落子顺序。
 
-## Actual behavior
+## 预期与实际结果
 
-## Additional details
+- 预期：
+- 实际：
 
-Remove personal information from logs before posting. Attach only screenshots you are allowed to share.
+## 补充材料（可选）
+
+附截图、报错或引擎版本。请先去掉私人路径、令牌和其他个人信息。
