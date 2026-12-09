@@ -48,6 +48,10 @@
         </div>
 
 
+        <PositionTrend :points="replayStore.replayTrend" :step="replayStore.isCurrentOnMainline ? replayStore.currentNode?.stepIndex ?? 0 : -1"
+          :total="mainlineSteps" top-label="红方优" bottom-label="黑方优"
+          empty="同步带有评估的对局后，即可回看走势" @select="jumpTrendStep" />
+
         <!-- Current Step Info & Branch Indicator -->
         <div class="step-summary-box">
           <div class="step-left">
@@ -237,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -255,12 +259,15 @@ import {
 import { useGameStore } from '../stores/gameStore';
 import { useReplayStore } from '../stores/replayStore';
 import ChessBoard from '../components/chess/ChessBoard.vue';
+import PositionTrend from '../components/chess/PositionTrend.vue';
 import type { Position } from '../core/chess/types';
 
 const gameStore = useGameStore();
 const replayStore = useReplayStore();
 
 const isFlipped = ref<boolean>(false);
+const mainlineSteps=computed(()=>{let step=0;let node=replayStore.treeNodes[replayStore.rootId];while(node?.childrenIds[0]){step++;node=replayStore.treeNodes[node.childrenIds[0]];}return step;});
+function jumpTrendStep(step:number){replayStore.jumpToNode(step===0?replayStore.rootId:'node_'+step);}
 
 function onSelectSquare(pos: Position) {
   replayStore.selectSquare(pos);
@@ -277,7 +284,7 @@ function onResetStudy() {
 
 function onSyncFromBattle() {
   if (gameStore.history.length === 0) return;
-  replayStore.loadHistory(gameStore.history);
+  replayStore.loadHistory(gameStore.history,gameStore.trendInitialFen,gameStore.trendPoints);
   replayStore.setMode('replay');
 }
 
@@ -287,7 +294,7 @@ onMounted(() => {
   // 2. 若对战也没有历史，默认直接开启手动打谱模式，免去用户额外操作！
   if (!replayStore.hasAnyHistory) {
     if (gameStore.history.length > 0) {
-      replayStore.loadHistory(gameStore.history);
+      replayStore.loadHistory(gameStore.history,gameStore.trendInitialFen,gameStore.trendPoints);
       replayStore.setMode('replay');
     } else {
       replayStore.initEmptyGame();
@@ -342,7 +349,7 @@ onMounted(() => {
   height: 100%;
   box-sizing: border-box;
   box-shadow: none;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .panel-header {

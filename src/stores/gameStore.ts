@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { xiangqiTrendScore, type XiangqiScoreSample, type TrendPoint } from '../core/positionTrend';
 import { ref, computed, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -128,6 +129,24 @@ export const useGameStore = defineStore('game', () => {
 
   // Replay cursor
   const currentStep = ref<number>(0);
+  const trendInitialFen = ref(INITIAL_FEN);
+  const trendSamples = ref(new Map<string, XiangqiScoreSample>());
+  let trendSearch: { id: number; fen: string } | null = null;
+  function resetTrend(fen:string){
+    trendSamples.value.clear();
+    trendInitialFen.value=fen;
+    trendSearch=null;
+  }
+  function recordTrend(fen:string,cp:unknown,mate:unknown,depth:number,engine:string){
+    if(gameMode.value==='study'||fen!==currentFen.value)return;
+    const sample=xiangqiTrendScore(fen,cp,mate,depth,engine);
+    if(!sample||!sample.depth)return;
+    const previous=trendSamples.value.get(fen);
+    if(previous?.engine===sample.engine && (previous.depth>sample.depth ||
+      (previous.depth===sample.depth && previous.label===sample.label)))return;
+    trendSamples.value.set(fen,sample);
+  }
+
 
   // Listeners initialized flag
   let isListenerInit = false;
@@ -145,6 +164,22 @@ export const useGameStore = defineStore('game', () => {
     return board.value.grid.map(row => [...row]);
   });
   const history = computed(() => board.value.history);
+  const trendFrames = computed(()=>{
+    boardVersion.value;
+    const copy=new XiangqiBoard(trendInitialFen.value);
+    const frames=[copy.getFen()];
+    for(const move of history.value){
+      if(!copy.makeMove(move.from,move.to))break;
+      frames.push(copy.getFen());
+    }
+    return frames;
+  });
+  const trendPoints = computed<TrendPoint[]>(()=>trendFrames.value.flatMap((fen,step)=>{
+    const sample=trendSamples.value.get(fen);
+    if(!sample)return [];
+    return [{step,value:sample.value,label:sample.label,note:history.value[step-1]?.notation}];
+  }));
+
   const lastMove = computed(() => {
     if (board.value.history.length === 0) return null;
     return board.value.history[board.value.history.length - 1];
@@ -442,6 +477,13 @@ export const useGameStore = defineStore('game', () => {
 
       await listen<any>('engine-info', (e) => {
         const payload = e.payload;
+        const rank=payload.multipv || 1;
+        if(rank===1 && payload.search_id){
+          const fen=payload.search_id===guideSearchId ? moveGuideFen :
+            payload.search_id===currentSearchId.value && trendSearch && trendSearch.id===payload.search_id ? trendSearch.fen : null;
+          if(fen)recordTrend(fen,payload.score_cp,payload.score_mate,payload.depth,engineName.value||'Pikafish');
+        }
+
         if (!currentSearchId.value || (payload.search_id && payload.search_id !== currentSearchId.value)) {
           return;
         }
@@ -665,6 +707,10 @@ export const useGameStore = defineStore('game', () => {
           fail('浏览器分析未能完成，请重试。');
           return;
         }
+        if(data.phase==='done'){
+          const main=data.result.lines[0];
+          if(main)recordTrend(fen,main.scoreCp,main.scoreMate,data.result.depth,'网页分析');
+        }
         if (guide) {
           if (data.phase === 'done') {
             releaseBrowserWorker();
@@ -780,6 +826,7 @@ export const useGameStore = defineStore('game', () => {
       // BEFORE invoke starts and BEFORE Pikafish begins streaming events!
       searchId = ++frontendSearchSeq;
       currentSearchId.value = searchId;
+      trendSearch = {id:searchId,fen};
       engineInfo.value.depth = 0;
       engineInfo.value.seldepth = undefined;
       engineInfo.value.nodes = 0;
@@ -1107,6 +1154,7 @@ export const useGameStore = defineStore('game', () => {
     flipped.value = side === 'black';
 
     board.value.reset(INITIAL_FEN);
+    resetTrend(board.value.getFen());
     boardVersion.value++;
     selectedPos.value = null;
     legalTargets.value = [];
@@ -1207,6 +1255,7 @@ export const useGameStore = defineStore('game', () => {
     isStudyAnalyzing.value = false;
     activeAnalysisFen.value = null;
     board.value.reset(fen);
+    resetTrend(board.value.getFen());
     boardVersion.value++;
     selectedPos.value = null;
     legalTargets.value = [];
@@ -1251,6 +1300,7 @@ export const useGameStore = defineStore('game', () => {
     if (color) {
       board.value.activeColor = color;
     }
+    resetTrend(board.value.getFen());
     boardVersion.value++;
     selectedPos.value = null;
     legalTargets.value = [];
@@ -1381,6 +1431,9 @@ export const useGameStore = defineStore('game', () => {
     grid,
     activeColor,
     history,
+    trendInitialFen,
+    trendFrames,
+    trendPoints,
     lastMove,
     selectedPos,
     legalTargets,

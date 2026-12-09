@@ -1,0 +1,1 @@
+import{r as e}from"./_plugin-vue_export-helper-RqlMAK0r.js";async function t(t,n){await e(`plugin:opener|open_url`,{url:t,with:n})}export{t};

@@ -4,6 +4,7 @@ import type { BoardGrid, Move, PieceColor, Position } from '../core/chess/types'
 import { XiangqiBoard } from '../core/chess/board';
 import { INITIAL_FEN } from '../core/chess/fen';
 import { sound } from '../core/sound';
+import type { TrendPoint } from '../core/positionTrend';
 
 export type ReplayMode = 'replay' | 'manual';
 
@@ -38,6 +39,7 @@ export const useReplayStore = defineStore('replay', () => {
   const selectedPos = ref<Position | null>(null);
   const legalTargets = ref<Position[]>([]);
   const statusMessage = ref<string>('');
+  const replayTrend = ref<TrendPoint[]>([]);
 
   // 初始化空的根节点
   function createRootNode(fen: string = INITIAL_FEN): ReplayNode {
@@ -55,6 +57,7 @@ export const useReplayStore = defineStore('replay', () => {
   function initEmptyGame(fen: string = INITIAL_FEN) {
     board.value = new XiangqiBoard(fen);
     boardVersion.value++;
+    replayTrend.value=[];
     const root = createRootNode(fen);
     treeNodes.value = { [root.id]: root };
     rootId.value = root.id;
@@ -65,7 +68,8 @@ export const useReplayStore = defineStore('replay', () => {
   }
 
   // 从已有对局历史初始化棋谱树（单向克隆，绝不反向污染）
-  function loadHistory(moves: Move[], initialFen: string = INITIAL_FEN) {
+  function loadHistory(moves: Move[], initialFen: string = INITIAL_FEN, samples: readonly TrendPoint[] = []) {
+    replayTrend.value=samples.map(sample=>({...sample}));
     board.value = new XiangqiBoard(initialFen);
     const root = createRootNode(initialFen);
     const nodes: Record<string, ReplayNode> = { [root.id]: root };
@@ -409,6 +413,7 @@ export const useReplayStore = defineStore('replay', () => {
     statusMessage,
     hasAnyHistory,
     activeMovePath,
+    replayTrend,
     isCurrentOnMainline,
     siblingVariations,
 
