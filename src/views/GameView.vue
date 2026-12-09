@@ -40,8 +40,8 @@
           :last-move="gameStore.lastMove"
           :in-check-king-pos="gameStore.inCheckKingPos"
           :flipped="gameStore.flipped"
-          :ai-arrow="gameStore.moveGuide ?? (gameStore.activeAnalysisFen === gameStore.currentFen ? gameStore.aiArrow : null)"
-          :is-guide-arrow="!!gameStore.moveGuide"
+          :ai-arrow="analysisArrow ?? gameStore.moveGuide"
+          :is-guide-arrow="!analysisArrow && !!gameStore.moveGuide"
           @select="onSelectSquare"
           @move="onMakeMove"
         />
@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { ChevronLeft, ChevronRight, Lightbulb } from 'lucide-vue-next';
 import { useGameStore } from '../stores/gameStore';
 import PlayerPanel from '../components/game/PlayerPanel.vue';
@@ -78,7 +78,9 @@ import RightTabPanel from '../components/game/RightTabPanel.vue';
 import type { Position } from '../core/chess/types';
 
 const gameStore = useGameStore();
+const analysisArrow = computed(() => gameStore.activeAnalysisFen === gameStore.currentFen ? gameStore.aiArrow : null);
 const guideMessage = computed(() => {
+  if (analysisArrow.value) return '棋盘正显示分析线路，停止分析后可看走法指引。';
   if (gameStore.moveGuide) return `本地指引：${gameStore.moveGuide.notation}（合法示例）`;
   if (!gameStore.isUserTurn) return '请等待轮到你走棋。';
   if (gameStore.selectedPos) return '此棋子无合法落点，请改选。';
@@ -95,6 +97,8 @@ function onSelectSquare(pos: Position) {
 function onMakeMove(from: Position, to: Position) {
   gameStore.makeUserMove(from, to);
 }
+
+onBeforeUnmount(() => gameStore.cancelBrowserPositionAnalysis());
 
 onMounted(() => {
   // If engine is not initialized yet, trigger initialization

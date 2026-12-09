@@ -1,0 +1,29 @@
+Stockfish.js 19.0.1 — lite/single-thread WebAssembly build
+
+Copyright (c) 2026 Chess.com, LLC. Stockfish.js by Nathan Rugg and contributors.
+Based on Stockfish by T. Romstad, M. Costalba, J. Kiiski, G. Linscott and contributors.
+Evaluation network by Chris Bao (sscg13).
+These two engine files are redistributed unmodified under GNU General Public
+License version 3. See COPYING, included in this directory.
+
+Corresponding source (exact v19.0.1 upstream release, obtainable without charge):
+  https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.1.tar.gz
+Source tree and build scripts:
+  https://github.com/nmrugg/stockfish.js/tree/v19.0.1
+  https://github.com/nmrugg/stockfish.js/blob/v19.0.1/build.js
+NNUE weights recorded by the distributed loader; upstream scripts fetch and
+embed the Lite network required for this binary:
+  https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d
+  https://tests.stockfishchess.org/api/nn/nn-61e7af4bb97d.nnue
+Exact prebuilt flavor:
+  https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1
+Original Stockfish project:
+  https://github.com/official-stockfish/Stockfish
+
+SHA-256, upstream release files:
+  ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a  stockfish-19-lite-single.js
+  ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de  stockfish-19-lite-single.wasm
+
+XiangqiStudio's UCI worker adapter is maintained in src/core/westernChess/stockfishWeb.ts.
+The engine runs locally on demand; the app does not fetch runtime assets from
+npm, GitHub Releases, or a third-party CDN.

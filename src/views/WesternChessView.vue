@@ -39,20 +39,21 @@
         <label class="field">对局模式
           <select v-model="mode" @change="resetGame">
             <option value="local">同屏双人</option>
-            <option value="engine" :disabled="!desktop">{{ desktop ? '人机对弈（执白）' : '人机对弈（仅桌面端）' }}</option>
+            <option value="web">人机对弈（Stockfish，执白）</option>
+            <option v-if="desktop" value="engine">人机对弈（桌面 Stockfish，执白）</option>
           </select>
         </label>
-        <details v-if="mode === 'engine'" class="engine-details" open>
-          <summary>本地 Stockfish</summary>
-          <label class="field">Stockfish 可执行文件
+        <div v-if="enabledEngine" class="engine-details">
+          <label v-if="nativeEngine" class="field">Stockfish 可执行文件
             <input v-model.trim="executable" :disabled="busy" placeholder="例如 D:\\Engines\\stockfish.exe" />
           </label>
+          <p v-if="nativeEngine" class="hint">先<a :href="STOCKFISH_RELEASES" target="_blank" rel="noopener noreferrer" @click.prevent="openStockfishReleases">下载官方发行包</a>并解压。选择的是可执行程序，不是 ZIP。</p>
+          <p v-else class="hint">本机运行 Stockfish 19 Lite；无需安装，首次使用会加载约 1.9 MB 的引擎。</p>
           <label class="field">引擎强度：{{ skill }}
             <input v-model.number="skill" type="range" min="0" max="20" :disabled="busy" />
           </label>
-          <p class="hint">先<a :href="STOCKFISH_RELEASES" target="_blank" rel="noopener noreferrer" @click.prevent="openStockfishReleases">下载官方发行包</a>并解压。选择的是可执行程序，不是 ZIP。</p>
           <button v-if="canRetry" class="text-btn" @click="playEngine">重试 AI 落子</button>
-        </details>
+        </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
         <div class="actions">
@@ -76,6 +77,28 @@
             </div>
           </div>
         </div>
+        <section class="analysis-panel" aria-label="Stockfish 局面分析">
+          <div class="analysis-head">
+            <h2>局面分析 <small>Stockfish 19 Lite</small></h2>
+            <button v-if="analyzing" class="text-btn" type="button" @click="clearAnalysis">停止分析</button>
+            <button v-else class="text-btn" type="button" :disabled="busy || over || !!pendingPromotion"
+              @click="analyzePosition">分析当前局面</button>
+          </div>
+          <div aria-live="polite">
+            <p v-if="analyzing" class="hint">正在计算候选走法；首次加载可能较慢。</p>
+            <p v-if="analysisError" class="error">{{ analysisError }}</p>
+            <template v-if="analysisRows.length">
+              <p class="hint">白方视角：正分利白，负分利黑。</p>
+              <ol class="analysis-lines">
+                <li v-for="line in analysisRows" :key="line.rank">
+                  <div><strong>{{ line.score }}</strong> <small>深度 {{ line.depth }}</small></div>
+                  <span>{{ line.moves }}</span>
+                </li>
+              </ol>
+            </template>
+          </div>
+          <a class="hint analysis-source" :href="stockfishNotice" target="_blank" rel="noopener noreferrer">引擎许可证与对应源代码</a>
+        </section>
         <div v-if="history.length" class="moves">
           <h2>棋谱 <small>{{ history.length }} 步</small></h2>
           <ol>
@@ -110,6 +133,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { Chess, type Move, type Square } from 'chess.js';
 import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
+import { analysisSan, formatAnalysisScore, searchStockfish, STOCKFISH_WEB_FILES, type StockfishResult } from '../core/westernChess/stockfishWeb';
 import PieceIcon from '../components/westernChess/PieceIcon.vue';
 
 const desktop = isTauri();
@@ -134,13 +158,27 @@ watch(pendingPromotion, (pending, previous) => {
   }
 }, { flush: 'post' });
 const flipped = ref(false);
-const mode = ref<'local' | 'engine'>('local');
+const mode = ref<'local' | 'web' | 'engine'>('local');
 const SK = 'xiangqistudio.stockfish.path';
 const executable = ref('');
 try { executable.value = localStorage.getItem(SK) ?? ''; } catch {}
 watch(executable, value => { try { localStorage.setItem(SK, value); } catch {} });
 const skill = ref(8);
 const busy = ref(false);
+const analyzing = ref(false);
+const analysisError = ref('');
+const analysis = shallowRef<{ result: StockfishResult; fen: string; side: 'w' | 'b' } | null>(null);
+const stockfishNotice = new URL(`${import.meta.env.BASE_URL}${STOCKFISH_WEB_FILES.notices}`, window.location.href).href;
+let analysisAbort: AbortController | null = null;
+let webBotAbort: AbortController | null = null;
+const analysisRows = computed(() => {
+  const item = analysis.value;
+  if (!item) return [];
+  return item.result.lines.flatMap(line => {
+    const moves = analysisSan(item.fen, line.moves);
+    return moves.length ? [{ rank:line.rank, score:formatAnalysisScore(line.score,item.side), depth:line.depth, moves:moves.join(' ') }] : [];
+  });
+});
 const error = ref('');
 const claimedDraw = ref<DrawClaim | null>(null);
 const showDrawClaim = ref(false);
@@ -162,10 +200,11 @@ const drawOptions = computed(() => !over.value && !busy.value && !pendingPromoti
   (!enabledEngine.value || turn.value === 'w') ? drawClaimOptions(game.value, fullHistory.value) : { now: null, intended: [] });
 const canClaimDraw = computed(() => Boolean(drawOptions.value.now || drawOptions.value.intended.length));
 const turns = computed(() => Array.from({ length: Math.ceil(history.value.length / 2) }, (_, i) => history.value.slice(i*2, i*2+2)));
-const enabledEngine = computed(() => mode.value === 'engine' && desktop);
-const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value && !!executable.value);
+const nativeEngine = computed(() => mode.value === 'engine' && desktop);
+const enabledEngine = computed(() => mode.value === 'web' || nativeEngine.value);
+const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value && (!nativeEngine.value || !!executable.value));
 const boardLocked = computed(() => busy.value || over.value || !!pendingPromotion.value ||
-  (enabledEngine.value && (turn.value === 'b' || !executable.value)));
+  (enabledEngine.value && (turn.value === 'b' || (nativeEngine.value && !executable.value))));
 const targets = computed(() => new Set(selected.value ? game.value.moves({ square: selected.value, verbose: true }).map(m => m.to) : []));
 const squares = computed(() => {
   const board = game.value.board();
@@ -185,18 +224,24 @@ const status = computed(() => {
   if (end && 'winner' in end) return `${end.winner === 'w' ? '白方' : '黑方'}将杀获胜`;
   if (end && 'draw' in end) return `和棋 · ${drawLabels[end.draw]}`;
   if (busy.value) return 'Stockfish 正在思考…';
-  if (enabledEngine.value && !executable.value) return '请先填写 Stockfish 路径';
+  if (nativeEngine.value && !executable.value) return '请先填写 Stockfish 路径';
   return `${turn.value === 'w' ? '白方' : '黑方'}走棋${inCheck.value ? ' · 将军' : ''}`;
 });
 
 function invalidate() {
   epoch++;
   const id = pendingRequest;
+  pendingRequest = null;
+  busy.value = false;
+  webBotAbort?.abort();
+  webBotAbort = null;
+  clearAnalysis();
   if (id !== null && desktop) void invoke('chess_stop_stockfish', { requestId: id }).catch(() => {});
 }
 onBeforeUnmount(invalidate);
 
 function refresh(move?: Move) {
+  clearAnalysis();
   selected.value = null;
   pendingPromotion.value = null;
   showDrawClaim.value = false;
@@ -274,23 +319,63 @@ function makePlayerMove(from: Square, to: Square, promotion?: Promotion) {
     void nextTick(() => boardEl.value?.querySelector<HTMLButtonElement>(`[data-square="${from}"]:not(:disabled)`)?.focus({ preventScroll: true }));
   }
 }
+function clearAnalysis() {
+  analysisAbort?.abort();
+  analysisAbort = null;
+  analysis.value = null;
+  analyzing.value = false;
+  analysisError.value = '';
+}
+async function analyzePosition() {
+  if (busy.value || over.value || pendingPromotion.value || analyzing.value) return;
+  clearAnalysis();
+  const controller = new AbortController();
+  analysisAbort = controller;
+  analyzing.value = true;
+  const fen = game.value.fen(), side = game.value.turn();
+  try {
+    const result = await searchStockfish({
+      moves: uciHistory(game.value), ms: 1050, variationCount: 3, signal: controller.signal,
+    });
+    if (analysisAbort !== controller) return;
+    if (!result.lines.length) throw new Error('本次没有返回可展示的分析，请重试。');
+    analysis.value = { result, fen, side };
+  } catch (err) {
+    if (analysisAbort === controller) analysisError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    if (analysisAbort === controller) {
+      analysisAbort = null;
+      analyzing.value = false;
+    }
+  }
+}
 async function playEngine() {
   if (!canRetry.value) return;
+  clearAnalysis();
   const rev = ++epoch;
   const id = Date.now() * 1000 + (rev % 1000);
-  pendingRequest = id;
+  const native = nativeEngine.value;
+  const controller = native ? null : new AbortController();
+  if (native) pendingRequest = id;
+  else webBotAbort = controller;
   busy.value = true;
   error.value = '';
   try {
-    const move = await invoke<string>('chess_stockfish_move', {
-      executable: executable.value.replace(/^"|"$/g, ''), moves: uciHistory(game.value), skill: skill.value, requestId: id,
-    });
+    const moves = uciHistory(game.value);
+    const move = native ? await invoke<string>('chess_stockfish_move', {
+      executable: executable.value.replace(/^"|"$/g, ''), moves, skill: skill.value, requestId: id,
+    }) : (await searchStockfish({ moves, ms: 420, skill: skill.value, signal: controller?.signal })).bestMove;
     if (rev !== epoch || !enabledEngine.value || turn.value !== 'b') return;
+    if (!move) throw new Error('Stockfish 没有返回合法走法，请重试。');
     refresh(applyUci(game.value, move));
   } catch (err) {
-    if (rev === epoch) error.value = String(err);
+    if (rev === epoch) error.value = err instanceof Error ? err.message : String(err);
   } finally {
-    if (id === pendingRequest) { pendingRequest = null; busy.value = false; }
+    if (rev === epoch) {
+      pendingRequest = null;
+      webBotAbort = null;
+      busy.value = false;
+    }
   }
 }
 async function openStockfishReleases() {
@@ -347,6 +432,15 @@ summary { cursor: pointer; }
 .hint { color: var(--paper-muted); font-size: 12px; margin-block: 4px; }.hint a { color: var(--paper-accent); }
 .error { color: var(--paper-accent); font-size: 13px; margin: 0; }
 @media (max-width: 720px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+.analysis-panel { padding-top: 10px; border-top: 1px solid var(--paper-line); min-width: 0; }
+.analysis-head { display: flex; flex-wrap: wrap; gap: 7px 11px; align-items: center; justify-content: space-between; }
+.analysis-head h2 { margin: 0; font-size: 16px; }
+.analysis-head small,.analysis-lines small { color: var(--paper-muted); font-size: 11px; font-weight: 500; }
+.analysis-head button:disabled { opacity: .5; cursor: default; }
+.analysis-lines { margin: 6px 0; padding: 0; list-style: none; }
+.analysis-lines li { padding: 5px 8px; background: var(--paper-wash); margin: 3px 0; border-radius: 4px; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.analysis-lines span { font: 13px ui-monospace, monospace; }
+.analysis-source { display: block; margin-top: 7px; }
 .draw-claim .field { margin-top: 8px; }
 .promotion-dialog {
   color: var(--paper-ink); background: var(--paper, #f5eee0);

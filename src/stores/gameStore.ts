@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { XiangqiBoard } from '../core/chess/board';
 import { chooseMoveGuide } from '../core/chess/moveGuide';
+import type { LocalAnalysisResult } from '../core/chess/localAnalysis';
+import type { LocalAnalysisRequest, LocalAnalysisResponse } from '../core/chess/localAnalysis.worker';
 import { sound } from '../core/sound';
 import { INITIAL_FEN, parseUciMove } from '../core/chess/fen';
 import { validatePositionBeforeEngine } from '../core/chess/validation';
@@ -75,6 +77,13 @@ export const useGameStore = defineStore('game', () => {
   const engineName = ref('Pikafish NNUE');
   const engineStatusText = ref('未就绪');
   const autoAnalysis = ref(false);
+  const isBrowserAnalysis = !isTauri();
+  const browserAnalysisStatus = ref('');
+  const analysisEngineName = computed(() => isBrowserAnalysis ? '浏览器内置分析' : engineName.value);
+  let browserAnalysisWorker: Worker | null = null;
+  let browserAnalysisRequest = 0;
+  let browserAnalysisTimeout: ReturnType<typeof setTimeout> | null = null;
+
   const moveGuideEnabled = ref(false);
 
   // AI & Analysis Watchdog Timers
@@ -277,7 +286,7 @@ export const useGameStore = defineStore('game', () => {
     isListenerInit = true;
 
     if (!isTauri()) {
-      engineStatusText.value = '网页预览模式 (无引擎)';
+      engineStatusText.value = '浏览器内置分析可用';
       return;
     }
 
@@ -461,9 +470,104 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
+  function releaseBrowserWorker() {
+    browserAnalysisRequest++;
+    if (browserAnalysisTimeout !== null) {
+      clearTimeout(browserAnalysisTimeout);
+      browserAnalysisTimeout = null;
+    }
+    browserAnalysisWorker?.terminate();
+    browserAnalysisWorker = null;
+  }
+
+  function resetBrowserResults() {
+    engineInfo.value = { depth: 0, scoreCp: null, scoreMate: null, nodes: 0, nps: 0, pv: [], bestMove: null, multipvLines: [] };
+    selectedMultiPv.value = 1;
+    updateAiArrow(null, true);
+  }
+
+  function cancelBrowserPositionAnalysis(status = '') {
+    if (!isBrowserAnalysis) return;
+    releaseBrowserWorker();
+    isAnalyzing.value = false;
+    activeAnalysisFen.value = null;
+    browserAnalysisStatus.value = status;
+    resetBrowserResults();
+  }
+
+  function updateBrowserResults(result: LocalAnalysisResult) {
+    const { depth, nodes, timeMs, lines } = result;
+    const nps = timeMs > 0 ? Math.round(nodes * 1000 / timeMs) : 0;
+    const main = lines[0];
+    if (!main) return;
+    engineInfo.value = {
+      depth, nodes, timeMs, nps, scoreCp: main.scoreCp, scoreMate: main.scoreMate,
+      pv: main.pv, bestMove: main.pv[0],
+      multipvLines: lines.map((line, index) => ({
+        ...line, depth, nodes, timeMs, nps, multipv: index + 1, bestMove: line.pv[0],
+      })),
+    };
+    if (selectedMultiPv.value > lines.length) selectedMultiPv.value = 1;
+    updateAiArrow(lines[selectedMultiPv.value - 1]?.pv[0] ?? main.pv[0], true);
+  }
+
+  function startBrowserAnalysis(fen: string) {
+    cancelBrowserPositionAnalysis();
+    const validation = validatePositionBeforeEngine(fen);
+    if (!validation.valid) {
+      browserAnalysisStatus.value = `无法分析当前局面：${validation.reason}`;
+      return;
+    }
+
+    const id = browserAnalysisRequest;
+    activeAnalysisFen.value = fen;
+    isAnalyzing.value = true;
+    browserAnalysisStatus.value = '正在本机搜索…';
+    const fail = (message: string) => {
+      if (id !== browserAnalysisRequest) return;
+      releaseBrowserWorker();
+      isAnalyzing.value = false;
+      browserAnalysisStatus.value = message;
+    };
+    try {
+      browserAnalysisWorker = new Worker(new URL('../core/chess/localAnalysis.worker.ts', import.meta.url), { type: 'module' });
+      browserAnalysisWorker.onmessage = ({ data }: MessageEvent<LocalAnalysisResponse>) => {
+        if (id !== browserAnalysisRequest || data.id !== id || currentFen.value !== fen) return;
+        if (data.phase === 'error') {
+          fail('浏览器分析未能完成，请重试。');
+          return;
+        }
+        updateBrowserResults(data.result);
+        if (data.phase === 'done') {
+          releaseBrowserWorker();
+          isAnalyzing.value = false;
+          browserAnalysisStatus.value = data.result.lines.length
+            ? `分析完成 · ${data.result.depth} 层 · ${data.result.nodes.toLocaleString()} 节点`
+            : '当前局面已结束，没有可分析的后续走法。';
+        }
+      };
+      browserAnalysisWorker.onerror = () => fail('无法启动浏览器分析，请刷新或换用支持 Web Worker 的浏览器。');
+      browserAnalysisTimeout = setTimeout(() => fail('浏览器分析超时，可点击重新分析。'), 5000);
+      const settings = useEngineSettingsStore();
+      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: settings.multiPv } } satisfies LocalAnalysisRequest);
+    } catch {
+      fail('当前浏览器不支持本地分析，请刷新或更换浏览器。');
+    }
+  }
+
+  watch(currentFen, fen => {
+    if (isBrowserAnalysis && activeAnalysisFen.value && activeAnalysisFen.value !== fen) {
+      cancelBrowserPositionAnalysis('局面已改变，可重新分析。');
+    }
+  });
+
   // Trigger search on current board position
   async function triggerAnalysis(isAiMoveRequest: boolean = false) {
     const fen = board.value.getFen();
+    if (isBrowserAnalysis) {
+      if (!isAiMoveRequest) startBrowserAnalysis(fen);
+      return;
+    }
 
     // 0. Safety Boundary: Validate position before sending to Pikafish
     const validation = validatePositionBeforeEngine(fen);
@@ -610,6 +714,11 @@ export const useGameStore = defineStore('game', () => {
   }
 
   async function stopAnalysis(forceStopAi: boolean = false) {
+    if (isBrowserAnalysis) {
+      cancelBrowserPositionAnalysis('分析已停止。');
+      return;
+    }
+
     clearAnalysisWatchdog();
     updateAiArrow(null, true);
     activeAnalysisFen.value = null;
@@ -1037,6 +1146,12 @@ export const useGameStore = defineStore('game', () => {
   }
 
   async function toggleStudyAnalysis() {
+    if (isBrowserAnalysis) {
+      isStudyAnalyzing.value = !isStudyAnalyzing.value;
+      if (isStudyAnalyzing.value) startBrowserAnalysis(currentFen.value);
+      else cancelBrowserPositionAnalysis('分析已停止。');
+      return;
+    }
     if (!isStudyAnalyzing.value) {
       const fen = board.value.getFen();
       const validation = validatePositionBeforeEngine(fen);
@@ -1142,6 +1257,10 @@ export const useGameStore = defineStore('game', () => {
     engineErrorMsg,
     matchStatus,
     engineName,
+    isBrowserAnalysis,
+    analysisEngineName,
+    browserAnalysisStatus,
+    cancelBrowserPositionAnalysis,
     engineStatusText,
     engineInfo,
     selectedMultiPv,

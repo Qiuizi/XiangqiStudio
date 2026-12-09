@@ -88,13 +88,14 @@
             <div class="analysis-header">
               <div class="analysis-title">
                 <Cpu :size="15" />
-                <span>皮卡鱼深度解局</span>
+                <span>{{ gameStore.isBrowserAnalysis ? '浏览器内置分析' : '皮卡鱼深度解局' }}</span>
               </div>
-              <span v-if="gameStore.isStudyAnalyzing" class="live-tag">
+              <span v-if="gameStore.isStudyAnalyzing && (!gameStore.isBrowserAnalysis || gameStore.isAnalyzing)" class="live-tag">
                 <span class="pulse-dot"></span> 实时解盘中
               </span>
             </div>
 
+            <p v-if="gameStore.browserAnalysisStatus" class="study-note" role="status">{{ gameStore.browserAnalysisStatus }}</p>
             <div v-if="gameStore.isStudyAnalyzing" class="analysis-telemetry">
               <div class="telemetry-grid">
                 <div class="telemetry-item">
@@ -123,7 +124,7 @@
             >
               <Pause v-if="gameStore.isStudyAnalyzing" :size="14" />
               <Play v-else :size="14" />
-              <span>{{ gameStore.isStudyAnalyzing ? '停止解盘' : '开启皮卡鱼深度解局' }}</span>
+              <span>{{ gameStore.isStudyAnalyzing ? '停止解盘' : gameStore.isBrowserAnalysis ? '开始局面分析' : '开启皮卡鱼深度解局' }}</span>
             </button>
           </div>
 
@@ -535,6 +536,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (gameStore.isBrowserAnalysis) {
+    gameStore.isStudyAnalyzing = false;
+    gameStore.cancelBrowserPositionAnalysis();
+  }
   gameStore.exitStudyMode();
 });
 </script>

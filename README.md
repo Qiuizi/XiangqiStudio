@@ -6,14 +6,14 @@
 
 | 棋种 | 网页 | 桌面扩展 |
 | --- | --- | --- |
-| 中国象棋 | 同屏对弈、复盘、残局研究 | Pikafish 人机与 MultiPV 分析 |
-| 国际象棋 | 同屏双人、PGN 导出 | 可连接本地 Stockfish |
-| 五子棋 | 15 路自由规则、同屏、本地入门人机 | 同网页 |
-| 围棋 | 9 / 13 / 19 路、同屏、本地入门人机、死子复核与计分 | 同网页 |
+| 中国象棋 | 同屏、复盘、残局、本机搜索分析 | Pikafish 人机与 MultiPV 分析 |
+| 国际象棋 | Stockfish 19 Lite 人机与分析、同屏、PGN 导出 | 另可连接本地 Stockfish |
+| 五子棋 | 15 路自由规则、内置人机与候选分析 | 可连接本地 Rapfi |
+| 围棋 | 9 / 13 / 19 路、内置人机及启发式分析、死子复核与计分 | 可连接本地 KataGo |
 
 ![宣纸棋馆：中国象棋的网页实跑画面](docs/images/paper-xiangqi.webp)
 
-五子棋、围棋人机不需要联网或 API Key。详见[四棋种说明](docs/paper-four-games.md)及[新棋种与公开引擎候选](docs/next-board-games.md)。
+五子棋、围棋人机不需要联网或 API Key。引擎选择与配置见[引擎使用说明](docs/engine-setup.md)。详见[四棋种说明](docs/paper-four-games.md)及[新棋种与公开引擎候选](docs/next-board-games.md)。
 
 ## Installation
 
