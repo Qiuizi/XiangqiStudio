@@ -145,7 +145,7 @@
             <label>皮卡鱼思考时间</label>
             <div class="select-row">
               <button 
-                v-for="time in [1000, 2000, 3000, 5000]" 
+                v-for="time in selectableTimes"
                 :key="time"
                 class="option-chip small-chip" 
                 :class="{ selected: selectedTime === time }" 
@@ -167,7 +167,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { 
   Undo2, ArrowUpDown, Swords,
   RotateCcw, Flag, AlertTriangle, RefreshCw, Play
@@ -180,7 +180,11 @@ const gameStore = useGameStore();
 const showNewGameModal = ref(false);
 const selectedMode = ref<GameMode>('pve');
 const selectedSide = ref<PieceColor>('red');
-const selectedTime = ref<number>(1000);
+const selectedTime = ref(gameStore.aiThinkingTimeMs);
+watch(showNewGameModal, open => {
+  if (open) selectedTime.value = gameStore.aiThinkingTimeMs;
+});
+const selectableTimes = computed(() => [...new Set([1000, 2000, 3000, 5000, gameStore.aiThinkingTimeMs])].sort((a,b) => a - b));
 
 // 对局状态计算与文案判定
 const matchStatusText = computed(() => {

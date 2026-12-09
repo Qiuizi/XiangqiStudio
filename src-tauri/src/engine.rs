@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -83,6 +83,8 @@ pub struct EngineState {
     pub engine_path: Option<PathBuf>,
     pub nnue_path: Option<PathBuf>,
     pub is_searching: bool,
+    pub ready: bool,
+    generation: u64,
     pub search_phase: SearchPhase,
     pub phase_tx: watch::Sender<SearchPhase>,
     pub phase_rx: watch::Receiver<SearchPhase>,
@@ -108,6 +110,8 @@ impl EngineState {
             engine_path: None,
             nnue_path: None,
             is_searching: false,
+            ready: false,
+            generation: 0,
             search_phase: SearchPhase::Idle,
             phase_tx,
             phase_rx,
@@ -136,7 +140,7 @@ impl EngineState {
             .unwrap_or_default();
 
         EngineStatusPayload {
-            ready: self.stdin.is_some(),
+            ready: self.ready && self.stdin.is_some(),
             running: self.child.is_some(),
             searching: self.is_searching,
             engine_name: self.engine_name.clone(),
@@ -318,42 +322,78 @@ pub fn parse_uci_option(line: &str) -> Option<UciOptionMeta> {
     })
 }
 
+fn is_opening_probe_move(bestmove: &str) -> bool {
+    let bytes = bestmove.as_bytes();
+    bytes.len() == 4 && matches!(bytes[0], b'a'..=b'i') && bytes[1].is_ascii_digit()
+        && matches!(bytes[2], b'a'..=b'i') && bytes[3].is_ascii_digit()
+        && bytes[..2] != bytes[2..]
+}
+
+fn resolve_engine_paths(app: Option<&AppHandle>, custom_path: Option<&str>) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let supplied = custom_path.is_some();
+    let target = if let Some(raw) = custom_path {
+        let raw = raw.trim();
+        let input = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')).map(str::trim).unwrap_or(raw);
+        // A path goes directly to Command::new, never to a system shell.
+        if input.is_empty() || input.contains(['\r', '\n', '\0']) {
+            return Err("请输入完整的皮卡鱼可执行文件路径".into());
+        }
+        let path = PathBuf::from(input);
+        if !path.is_absolute() {
+            return Err("外部皮卡鱼需要绝对路径".into());
+        }
+        #[cfg(windows)]
+        if !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+            return Err("请选择官方 Windows 版 .exe，而不是压缩包或目录".into());
+        }
+        path
+    } else {
+        find_pikafish_executable(app)
+            .ok_or_else(|| "未找到内置皮卡鱼 (Pikafish) 可执行文件，请检查 resources/ 目录".to_string())?
+    };
+    let target_path = clean_path(target.canonicalize().map_err(|e| format!("无法读取皮卡鱼可执行文件：{e}"))?);
+    if !target_path.is_file() {
+        return Err("选择的皮卡鱼路径不是文件".into());
+    }
+    let work_dir = target_path.parent().ok_or("无法定位皮卡鱼目录")?;
+    let nnue_path = work_dir.join("pikafish.nnue");
+    let valid_nnue = nnue_path.metadata().map(|m| m.is_file() && m.len() > 0).unwrap_or(false);
+    if supplied && !valid_nnue {
+        return Err("外部皮卡鱼需要同目录的 pikafish.nnue。请使用同一官方发行包的权重。".into());
+    }
+    Ok((target_path, valid_nnue.then(|| clean_path(nnue_path))))
+}
+
 pub async fn start_engine_internal(
     app: AppHandle,
     shared: SharedEngine,
     custom_path: Option<String>,
 ) -> Result<String, String> {
+    // Invalid external paths must not interrupt an already-running engine.
+    let (target_path, nnue_path) = resolve_engine_paths(Some(&app), custom_path.as_deref())?;
+    let external = custom_path.is_some();
+    let work_dir = target_path.parent().ok_or("无法定位皮卡鱼目录")?;
     let mut state = shared.lock().await;
 
-    // If already running, stop it first
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    state.ready = false;
+    state.is_searching = false;
+    state.active_search = None;
+    state.search_phase = SearchPhase::Idle;
+    let _ = state.phase_tx.send(SearchPhase::Idle);
+    state.stop_notify.notify_waiters();
+    let _ = app.emit("engine-status", "starting");
+
     if let Some(mut child) = state.child.take() {
         let _ = child.kill().await;
     }
     state.stdin = None;
-    state.is_searching = false;
-    state.active_search = None;
     state.options.clear();
-
-    let target_path = clean_path(if let Some(cp) = custom_path {
-        PathBuf::from(cp)
-    } else {
-        find_pikafish_executable(Some(&app))
-            .ok_or_else(|| "未找到皮卡鱼 (Pikafish) 可执行文件，请检查 resources/ 目录".to_string())?
-    });
-
-    if !target_path.exists() {
-        return Err(format!("引擎文件不存在: {:?}", target_path));
-    }
-
-    let work_dir = target_path.parent().unwrap_or_else(|| Path::new("."));
-
-    // Look for pikafish.nnue in engine directory
-    let nnue_candidate = work_dir.join("pikafish.nnue");
-    if nnue_candidate.exists() {
-        state.nnue_path = Some(clean_path(nnue_candidate));
-    } else {
-        state.nnue_path = None;
-    }
+    state.engine_name.clear();
+    state.engine_author.clear();
+    state.engine_path = Some(target_path.clone());
+    state.nnue_path = nnue_path;
 
     let mut std_cmd = std::process::Command::new(&target_path);
     std_cmd.current_dir(work_dir);
@@ -374,8 +414,6 @@ pub async fn start_engine_internal(
 
     state.child = Some(child);
     state.stdin = Some(stdin);
-    state.engine_path = Some(target_path.clone());
-
     // Send UCI handshake
     if let Some(ref mut sin) = state.stdin {
         let _ = sin.write_all(b"uci\n").await;
@@ -407,6 +445,7 @@ pub async fn start_engine_internal(
         let mut latest_info_by_pv: std::collections::HashMap<u32, EngineInfoPayload> = std::collections::HashMap::new();
         let mut tracked_search_id: u64 = 0;
         let mut initial_ready_emitted = false;
+        let mut external_probe_sent = false;
 
         while let Ok(Some(line)) = lines.next_line().await {
             let trimmed = line.trim();
@@ -417,22 +456,39 @@ pub async fn start_engine_internal(
             if trimmed.starts_with("id name ") {
                 let name = trimmed.trim_start_matches("id name ").to_string();
                 let mut st = shared_clone.lock().await;
+                if st.generation != generation { return; }
                 st.engine_name = name.clone();
                 let _ = app_clone.emit("engine-name", name);
             } else if trimmed.starts_with("id author ") {
                 let author = trimmed.trim_start_matches("id author ").to_string();
                 let mut st = shared_clone.lock().await;
+                if st.generation != generation { return; }
                 st.engine_author = author.clone();
             } else if trimmed.starts_with("option name ") {
                 if let Some(meta) = parse_uci_option(trimmed) {
                     let mut st = shared_clone.lock().await;
+                    if st.generation != generation { return; }
                     st.options.push(meta);
                 }
             } else if trimmed == "uciok" {
                 let mut st = shared_clone.lock().await;
+                if st.generation != generation { return; }
                 let options_clone = st.options.clone();
-                let has_nnue = st.nnue_path.is_some();
-                let saved_options = st.current_options_map.clone();
+                // Wrong UCI product, or unknown engine without EvalFile, is not a usable external Pikafish.
+                let has_eval_file = options_clone.iter().any(|option| option.name == "EvalFile");
+                if external && (!st.engine_name.to_ascii_lowercase().contains("pikafish") || !has_eval_file) {
+                    if let Some(mut proc) = st.child.take() {
+                        let _ = proc.kill().await;
+                    }
+                    st.stdin = None;
+                    break;
+                }
+                let has_nnue = st.nnue_path.is_some() && has_eval_file;
+                let saved_options: Vec<_> = st.current_options_map.iter()
+                    .filter(|(name, value)| !name.eq_ignore_ascii_case("EvalFile") &&
+                        options_clone.iter().any(|opt| opt.name == **name && option_value_supported(opt, value)))
+                    .map(|(name, value)| (name.clone(), value.clone()))
+                    .collect();
 
                 let _ = app_clone.emit("engine-options", options_clone);
 
@@ -454,17 +510,29 @@ pub async fn start_engine_internal(
                     let _ = sin.flush().await;
                 }
             } else if trimmed == "readyok" {
-                // True readiness only after initial handshake or restart, never on internal option updates
                 if !initial_ready_emitted {
-                    initial_ready_emitted = true;
-                    eprintln!("[UCI Lifecycle] Engine initial readyok received -> emitting engine-ready");
-                    let _ = app_clone.emit("engine-ready", true);
-                } else {
-                    eprintln!("[UCI Lifecycle] Internal readyok acknowledged");
+                    let mut st = shared_clone.lock().await;
+                    if st.generation != generation { return; }
+                    if external {
+                        // Loading an incompatible NNUE can first fail on 'go', even after readyok.
+                        // Run a real one-ply opening probe before exposing this process as ready.
+                        if !external_probe_sent {
+                            let Some(sin) = st.stdin.as_mut() else { break; };
+                            if sin.write_all(b"position startpos\ngo depth 1\n").await.is_err() || sin.flush().await.is_err() {
+                                break;
+                            }
+                            external_probe_sent = true;
+                        }
+                    } else {
+                        initial_ready_emitted = true;
+                        st.ready = true;
+                        let _ = app_clone.emit("engine-ready", true);
+                    }
                 }
             } else if trimmed.starts_with("info ") {
                 if let Some(mut payload) = parse_info_line(trimmed) {
                     let st = shared_clone.lock().await;
+                    if st.generation != generation { return; }
                     let active_opt = st.active_search.clone();
                     drop(st);
 
@@ -504,6 +572,20 @@ pub async fn start_engine_internal(
                 if parts.len() >= 2 {
                     let bestmove = parts[1].to_string();
                     let mut st = shared_clone.lock().await;
+                    if st.generation != generation { return; }
+                    if external_probe_sent && !initial_ready_emitted {
+                        if !is_opening_probe_move(&bestmove) {
+                            if let Some(mut proc) = st.child.take() {
+                                let _ = proc.kill().await;
+                            }
+                            st.stdin = None;
+                            break;
+                        }
+                        initial_ready_emitted = true;
+                        st.ready = true;
+                        let _ = app_clone.emit("engine-ready", true);
+                        continue;
+                    }
                     let active_opt = st.active_search.take();
                     st.is_searching = false;
                     st.search_phase = SearchPhase::Idle;
@@ -542,13 +624,17 @@ pub async fn start_engine_internal(
             }
         }
 
-        // When stdout ends, engine exited
+        // An older stdout task must never clear the replacement process.
         let mut st = shared_clone.lock().await;
+        if st.generation != generation { return; }
+        st.ready = false;
         st.is_searching = false;
         st.search_phase = SearchPhase::Idle;
         let _ = st.phase_tx.send(SearchPhase::Idle);
         st.active_search = None;
-        st.child = None;
+        if let Some(mut child) = st.child.take() {
+            let _ = child.kill().await;
+        }
         st.stdin = None;
         let notify = st.stop_notify.clone();
         drop(st);
@@ -900,10 +986,28 @@ pub async fn stop_search_internal(shared: SharedEngine) -> Result<(), String> {
     Ok(())
 }
 
+fn option_value_supported(option: &UciOptionMeta, value: &str) -> bool {
+    if value.contains(['\r', '\n', '\0']) {
+        return false;
+    }
+    match option.option_type.as_str() {
+        "button" => value.is_empty(),
+        "check" => matches!(value, "true" | "false"),
+        "combo" => option.vars.iter().any(|candidate| candidate == value),
+        "spin" => value.parse::<i64>().map(|n| {
+            option.min.map_or(true, |min| n >= min) && option.max.map_or(true, |max| n <= max)
+        }).unwrap_or(false),
+        _ => true,
+    }
+}
+
 pub async fn set_engine_options_internal(
     shared: SharedEngine,
     options: Vec<(String, String)>,
 ) -> Result<(), String> {
+    if options.iter().any(|(name, value)| name.is_empty() || name.contains(['\r', '\n', '\0']) || value.contains(['\r', '\n', '\0'])) {
+        return Err("UCI 参数不能含换行或 NUL".into());
+    }
     // Stop searching first if currently active
     let stop_notify = {
         let mut state = shared.lock().await;
@@ -963,12 +1067,13 @@ pub async fn restart_engine_internal(
     shared: SharedEngine,
     custom_path: Option<String>,
 ) -> Result<String, String> {
-    stop_engine_internal(shared.clone()).await?;
     start_engine_internal(app, shared, custom_path).await
 }
 
 pub async fn stop_engine_internal(shared: SharedEngine) -> Result<(), String> {
     let mut state = shared.lock().await;
+    state.generation = state.generation.wrapping_add(1);
+    state.ready = false;
     state.current_search_id = SEARCH_COUNTER.fetch_add(1, Ordering::SeqCst);
     if let Some(ref mut active) = state.active_search {
         active.aborted = true;

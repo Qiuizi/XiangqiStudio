@@ -225,6 +225,13 @@
         <div v-show="activeSection === 'strength'" class="settings-section">
 
           <div class="field-card">
+            <button type="button" class="secondary-btn" :disabled="!desktop" @click="setFullStrength">全棋力预设</button>
+            <p class="engine-small-note">关闭棋力限制，启用更多可用核心及至少 5 秒的对弈搜索。游戏仅在点“保存并应用”后生效；本开关不保证固定 Elo。</p>
+            <p v-if="desktop && engineSettings.isEngineReady && !option('Skill Level') && !option('UCI_LimitStrength')" class="engine-small-note">
+              当前版本不提供 Elo 或技能降级选项，会按自身完整棋力搜索。
+            </p>
+          </div>
+          <div v-if="option('UCI_LimitStrength')" class="field-card">
             <div class="field-title-row">
               <label class="field-label" for="engine-limit-strength">限制棋力</label>
               <input
@@ -244,8 +251,8 @@
               <div class="slider-row">
                 <input
                   type="range"
-                  min="1280"
-                  max="3133"
+                  :min="option('UCI_Elo')?.min ?? 1280"
+                  :max="option('UCI_Elo')?.max ?? 3133"
                   step="20"
                   aria-label="目标 Elo滑块"
                   v-model.number="engineSettings.elo"
@@ -253,8 +260,8 @@
                 />
                 <input
                   type="number"
-                  min="1280"
-                  max="3133"
+                  :min="option('UCI_Elo')?.min ?? 1280"
+                  :max="option('UCI_Elo')?.max ?? 3133"
                   aria-label="目标 Elo"
                   v-model.number="engineSettings.elo"
                   class="num-input"
@@ -263,25 +270,25 @@
             </div>
           </div>
 
-          <div class="field-card">
+          <div v-if="option('Skill Level')" class="field-card">
             <div class="field-title-row">
-              <label class="field-label">技能等级（0–20）</label>
+              <label class="field-label">技能等级</label>
 
             </div>
 
             <div class="slider-row">
               <input
                 type="range"
-                min="0"
-                max="20"
+                :min="option('Skill Level')?.min ?? 0"
+                :max="option('Skill Level')?.max ?? 20"
                 aria-label="技能等级滑块"
                 v-model.number="engineSettings.skillLevel"
                 class="settings-slider"
               />
               <input
                 type="number"
-                min="0"
-                max="20"
+                :min="option('Skill Level')?.min ?? 0"
+                :max="option('Skill Level')?.max ?? 20"
                 aria-label="技能等级"
                 v-model.number="engineSettings.skillLevel"
                 class="num-input"
@@ -289,22 +296,31 @@
             </div>
           </div>
 
-          <div class="field-card">
+          <div v-if="option('Repetition Rule')" class="field-card">
             <label class="field-label" for="engine-repetition-rule">重复局面规则</label>
-
             <select id="engine-repetition-rule" v-model="engineSettings.repetitionRule" class="select-input">
-              <option value="AsianRule">亚洲象棋联合会规例 (AsianRule - 推荐)</option>
-              <option value="ChineseRule">中国象棋规则 (ChineseRule)</option>
-              <option value="SkyRule">天天象棋/天规 (SkyRule)</option>
-              <option value="ComputerRule">计算机对弈规例 (ComputerRule)</option>
-              <option value="YitianRule">弈天棋缘规例 (YitianRule)</option>
-              <option value="AllowChase">允许捉子 (AllowChase)</option>
-              <option value="NoJudgement">不判定重现 (NoJudgement)</option>
+              <option v-for="name in option('Repetition Rule')?.vars" :key="name" :value="name">{{ name }}</option>
             </select>
           </div>
         </div>
 
         <div v-show="activeSection === 'info'" class="settings-section">
+          <div v-if="desktop" class="field-card external-engine-card">
+            <label class="field-label" for="pikafish-executable">选择官方皮卡鱼</label>
+            <p class="engine-small-note">
+              下载官方 Pikafish 2026-09-06 发行包，将同包的 <code>pikafish.nnue</code> 与可执行文件放在同一文件夹，然后填入完整可执行文件路径。
+            </p>
+            <input id="pikafish-executable" v-model.trim="externalPath" class="path-input"
+              placeholder="D:\Engines\Pikafish-Windows-x86-64-universal.exe" />
+            <div class="engine-ctrl-actions external-engine-actions">
+              <button type="button" class="secondary-btn" @click="downloadOfficialPikafish">打开官方下载</button>
+              <button type="button" class="secondary-btn" :disabled="!externalPath || engineSettings.isApplying"
+                @click="applyExternalEngine(externalPath)">验证并启用</button>
+              <button type="button" class="secondary-btn" :disabled="engineSettings.isApplying || !engineSettings.configuredEnginePath"
+                @click="applyExternalEngine('')">恢复内置</button>
+            </div>
+            <p v-if="externalFeedback" class="engine-small-note" role="status">{{ externalFeedback }}</p>
+          </div>
           <div class="info-grid">
             <div class="info-row">
               <span class="info-label">引擎</span>
@@ -323,7 +339,7 @@
             <div class="info-row">
               <span class="info-label">NNUE 权重</span>
               <span class="info-val path-text" :title="engineSettings.nnuePath">
-                {{ engineSettings.nnuePath ? '已加载' : '未挂载' }}
+                {{ engineSettings.nnuePath ? engineSettings.isEngineReady ? '权重文件已确认' : '已找到，等待验证' : '未挂载' }}
               </span>
             </div>
             <div class="info-row">
@@ -445,7 +461,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { X, RotateCcw, Trash2, RefreshCw } from 'lucide-vue-next';
-import { useEngineSettingsStore } from '../../stores/engineSettingsStore';
+import { PIKAFISH_OFFICIAL_RELEASE, useEngineSettingsStore } from '../../stores/engineSettingsStore';
+import { openUrl } from '@tauri-apps/plugin-opener';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -461,7 +478,7 @@ const sections = [
   { id: 'resources', label: '资源' },
   { id: 'search', label: '搜索' },
   { id: 'strength', label: '棋力' },
-  { id: 'info', label: '状态' },
+  { id: 'info', label: '安装 / 状态' },
   { id: 'advanced', label: 'UCI' },
 ] as const;
 const activeSection = ref<(typeof sections)[number]['id']>('resources');
@@ -483,6 +500,15 @@ function keepFocus(event: KeyboardEvent) {
   if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 const saveSuccessMsg = ref('');
+const externalPath = ref(engineSettings.configuredEnginePath);
+const externalFeedback = ref('');
+const option = (name: string) => engineSettings.availableOptions.find(item => item.name === name);
+watch(() => props.modelValue, (open) => {
+  if (open) {
+    externalPath.value = engineSettings.configuredEnginePath;
+    externalFeedback.value = '';
+  }
+});
 
 const maxHardwareThreads = computed(() => {
   return Math.min(Math.max(2, navigator.hardwareConcurrency || 8), 64);
@@ -518,6 +544,30 @@ function triggerButtonOption(name: string) {
 function closeModal() {
   emit('update:modelValue', false);
   void nextTick(() => opener?.focus());
+}
+
+function setFullStrength() {
+  engineSettings.enableFullStrength();
+  saveSuccessMsg.value = '已选择全棋力预设，请保存并应用';
+}
+
+async function downloadOfficialPikafish() {
+  try {
+    await openUrl(PIKAFISH_OFFICIAL_RELEASE);
+  } catch {
+    externalFeedback.value = '未能打开浏览器，请访问：' + PIKAFISH_OFFICIAL_RELEASE;
+  }
+}
+
+async function applyExternalEngine(path: string) {
+  externalFeedback.value = '正在验证可执行文件与 NNUE…';
+  const ok = await engineSettings.usePikafishBinary(path);
+  if (ok) {
+    externalPath.value = engineSettings.configuredEnginePath;
+    externalFeedback.value = path ? `已启用 ${engineSettings.engineName}；实测搜索通过。` : '已切回内置皮卡鱼。';
+  } else {
+    externalFeedback.value = engineSettings.lastError || '无法启用皮卡鱼。';
+  }
 }
 
 async function handleSaveAndApply() {
@@ -723,6 +773,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .text-green { color: var(--paper-accent); }
 .text-yellow { color: #72591f; }
 .engine-ctrl-actions { padding-block: 16px; }
+.external-engine-card { margin-bottom: 10px; }
+.external-engine-actions { padding-block: 3px; }
+.engine-small-note { color: var(--paper-muted); font-size: 12px; margin: 5px 0; overflow-wrap: anywhere; }
+.path-input { box-sizing: border-box; width: 100%; padding: 7px; color: var(--paper-ink); background: transparent; border: 1px solid var(--paper-line); border-radius: 4px; }
 
 .advanced-table-box { overflow: auto; margin-block: 12px; }
 .advanced-table { width: 100%; min-width: 420px; border-collapse: collapse; text-align: start; font-size: 13px; }

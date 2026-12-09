@@ -2,7 +2,7 @@ import { analyzeGo, chooseGoMove, type GoState } from './go';
 import { analyzeGomoku, chooseGomokuMove, type GomokuState } from './gomoku';
 export type StoneSession = { kind:'go'; game:GoState } | { kind:'gomoku'; game:GomokuState };
 export type StonePoint = {x:number;y:number};
-export type StoneCandidate = {x:number|null;y:number|null;score?:number;winrate?:number;visits?:number;scoreLead?:number};
+export type StoneCandidate = {x:number|null;y:number|null;score?:number;winrate?:number;visits?:number;scoreLead?:number;depth?:number;line?:StonePoint[];perspective?:'black'|'white'};
 export type BotRequest = { id:number; session:StoneSession; purpose?:'move'|'analysis' };
 export type BotReply = { id:number; move:StonePoint|null; candidates?:StoneCandidate[]; failed?:boolean };
 self.addEventListener('message',(event:MessageEvent<BotRequest>)=>{

@@ -15,34 +15,35 @@
 
 ## 桌面版
 
-以下配置适用于[从当前源码启动的桌面版](getting-started.md#从源码运行桌面版)，不是历史 v1.0.0 安装包。原生引擎只使用本地程序，文件应来自可信的官方发布渠道。
+此处适用于[从源码启动的新桌面版](getting-started.md#从源码运行桌面版)。使用官方原生程序与配套权重；桌面没有配置时会提示缺少文件，不会把 Lite 或启发式搜索伪装成原生引擎。
+
+| 棋种 | 推荐下载 | 说明 |
+| :--- | :--- | :--- |
+| 中国象棋 | [Pikafish 2026-09-06](https://github.com/official-pikafish/Pikafish/releases/tag/Pikafish-2026-09-06) | Windows x86-64 universal，程序与同包 `pikafish.nnue` 配套 |
+| 国际象棋 | [官方完整 Stockfish 19](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19) | Windows x86-64 universal 等官方原生构建；不是网页 Stockfish.js Lite |
+| 五子棋 | [Rapfi 250615](https://github.com/dotb1ue/rapfi/releases/tag/250615) | 下载 `Rapfi-engine.7z`，保留官方配置和模型文件 |
+| 围棋 | [KataGo 1.18.1 原生后端](https://github.com/lightvector/KataGo/releases/tag/v1.18.1) · [1.18.2 CUDA 更新](https://github.com/lightvector/KataGo/releases/tag/v1.18.2) | 1.18.2 只更新 CUDA。Intel 核显可尝试 OpenVINO；CPU 有 Eigen AVX2。不同后端需要相应运行库和驱动 |
 
 ### 中国象棋 · Pikafish
 
-1. Windows 源码带有 Pikafish 程序与 NNUE 模型。用 `pnpm tauri dev` 启动，在「设置 → 中国象棋 → 引擎设置」检查引擎状态和资源。
-2. 在中国象棋工作区选择人机，或用「AI 分析」计算多条变化。若状态显示未启动，检查资源并在引擎设置里点「重启引擎」。
+1. 解压完整官方包，让对应的 `pikafish.nnue` 和引擎程序放在同一目录。通过设置里的引擎资源选用官方程序，别混用不同版本的权重。
+2. 保持等级限制关闭。人机应手按你设的搜索条件运行；分析可以选持续搜索。停止后可以换局，不需要为了追求固定秒数把棋力降级。
 
 ### 国际象棋 · Stockfish
 
-1. 从 [Stockfish 官方发行页](https://github.com/official-stockfish/Stockfish/releases)下载适合系统和 CPU 的压缩包，完整解压。
-2. 在「对局模式」选「人机对弈（桌面 Stockfish，执白）」，在「Stockfish 可执行文件」填程序绝对路径，例如 `D:\Engines\stockfish.exe`。
-3. 执白走一手，确认黑方应手。原生 Stockfish 负责此模式的人机应手；「分析当前局面」仍用内置 Stockfish.js。
+1. 在国际象棋的引擎设置填入官方完整 Stockfish 的**可执行文件**路径，例如 `D:\Engines\stockfish.exe`。不要选择压缩包。
+2. 原生模式下，人机和「分析当前局面」都走完整 Stockfish。可调整线程、哈希缓存和分析预算；持续搜索可手动停止。轻量引擎只用于网页或手动选用的兼容模式。
 
 ### 五子棋 · Rapfi
 
-1. 从 [Rapfi 官方发行页](https://github.com/dotb1ue/rapfi/releases/latest)下载适合系统的压缩包，完整解压并保留附带文件。
-2. 在五子棋打开「引擎」，将「分析及人机来源」设为「Rapfi（本地程序）」，填入 Rapfi **程序路径**，不是 ZIP 或文件夹。
-3. 点「分析局面」验证推荐落点，或选「本地人机（执黑）」对弈。原生 Rapfi 给出推荐一手，不输出胜率。
+1. 环境中完整解压官方引擎。在五子棋「引擎」选择「Rapfi（本地程序）」并填写程序绝对路径。
+2. 调整每手思考时间后，可用原生 Rapfi 人机或多候选分析。展示的是官方引擎返回的候选、深度、胜率和变化线（若引擎未返回某项就不展示），不是网页启发分。未明确覆盖时沿用官方配置的线程和缓存。
 
 ### 围棋 · KataGo
 
-1. 从 [KataGo 官方发行页](https://github.com/lightvector/KataGo/releases)下载适配系统的程序。仅用 CPU 可选官方 Eigen 构建。另下载[模型](https://katagotraining.org/networks/)，并准备发行包里的分析配置，如 `analysis_example.cfg`。
-2. 打开围棋「引擎」，选「KataGo（本地程序）」，依次填写程序、模型（`.bin.gz` 或 `.txt.gz`）和分析配置（`.cfg`）的绝对路径。
-3. 点「分析局面」，确认出现**当前行棋方胜率、访问数、预计领先**。这与网页版内置启发分不是同一个量。
-
-### 没有结果时
-
-先确认是在浏览器还是桌面版，检查当前所选引擎和文件路径。Rapfi 或 KataGo 未配好时，可先切回内置分析。问题能复现的话，把[版本、棋种、引擎来源和最短步骤](../CONTRIBUTING.md#报告问题)一并附上。
+1. 选择硬件对应的官方原生 KataGo，另下载[官方训练网络](https://katagotraining.org/networks/)并准备 `analysis_example.cfg`。强棋力可选官方 [tf3-b11c768 Transformer](https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-tf3-b11c768-s12382M-d6533M.bin.gz)（约 250 MiB）；在 CPU 上会更慢。如果用 [Intel OpenVINO Windows 官方构建](https://github.com/lightvector/KataGo/releases/download/v1.18.1/katago-v1.18.1-onnx-openvino2026.2.1-windows-x64.zip)，按官方说明在配置中设置 `onnxProvider = openvino`；CPU 可选 Eigen AVX2。
+2. 围棋「引擎 → KataGo（本地程序）」填程序、网络和分析配置。默认沿用你选择的配置里的线程、模型批次和设备设置，可在 CEL 调整搜索时间与访问数。
+3. 点「分析局面」看行棋方胜率、访问数和预计领先；在搜索中可以停止。输入的搜索时间不含首次加载网络的耗时。
 
 ## 自托管 Rapfi 网页版
 
