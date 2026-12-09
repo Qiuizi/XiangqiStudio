@@ -14,6 +14,54 @@ const QUERY_ID: &str = "xiangqistudio";
 const FILE_LIMIT: u64 = 2 * 1024 * 1024;
 const MAX_STDERR: usize = 2 * 1024;
 const COLS: &[u8] = b"ABCDEFGHJKLMNOPQRST";
+const LEGACY_VISIT_LIMIT: u32 = 512;
+const NATIVE_VISIT_LIMIT: u32 = 1_000_000;
+const NATIVE_TIME_LIMIT_SECONDS: u32 = 300;
+const NATIVE_DEFAULT_SECONDS: u32 = 30;
+const NATIVE_STARTUP_GRACE_SECONDS: u64 = 90;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum KataGoSearchMode {
+    #[default]
+    Balanced,
+    EngineConfig,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KataGoSearchOptions {
+    pub mode: KataGoSearchMode,
+    pub max_time_seconds: Option<u32>,
+}
+
+#[derive(Debug)]
+struct SearchBudget {
+    visits: u32,
+    search_seconds: Option<u32>,
+    process_seconds: u64,
+}
+
+impl KataGoSearchOptions {
+    fn budget(self, visits: u32) -> Result<SearchBudget, String> {
+        let visit_limit = match self.mode {
+            KataGoSearchMode::Balanced => LEGACY_VISIT_LIMIT,
+            KataGoSearchMode::EngineConfig => NATIVE_VISIT_LIMIT,
+        };
+        if !(2..=visit_limit).contains(&visits) {
+            return Err(format!("KataGo 的访问上限须为 2–{visit_limit}。"));
+        }
+        let search_seconds = self.max_time_seconds.or(match self.mode {
+            KataGoSearchMode::Balanced => None,
+            KataGoSearchMode::EngineConfig => Some(NATIVE_DEFAULT_SECONDS),
+        });
+        if search_seconds.is_some_and(|sec| !(1..=NATIVE_TIME_LIMIT_SECONDS).contains(&sec)) {
+            return Err(format!("KataGo 的搜索时间须为 1–{NATIVE_TIME_LIMIT_SECONDS} 秒。"));
+        }
+        let process_seconds = search_seconds.map_or(45, |s| u64::from(s) + NATIVE_STARTUP_GRACE_SECONDS);
+        Ok(SearchBudget { visits, search_seconds, process_seconds })
+    }
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct GoPoint {
@@ -38,6 +86,7 @@ pub struct KataGoAnalysis {
     pub candidates: Vec<KataGoCandidate>,
     pub root_winrate: f64,
     pub root_score_lead: f64,
+    pub root_visits: Option<u64>,
 }
 
 type ActiveSearch = Option<(u64, Option<oneshot::Sender<()>>)>;
@@ -68,7 +117,26 @@ impl KataGoService {
         max_visits: u32,
         request_id: u64,
     ) -> Result<KataGoAnalysis, String> {
-        let query = make_query(board_size, &moves, max_visits)?;
+        self.analyze_with_options(
+            engine_path, model_path, config_path, board_size, moves, max_visits, request_id,
+            KataGoSearchOptions::default(),
+        ).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn analyze_with_options(
+        &self,
+        engine_path: String,
+        model_path: String,
+        config_path: String,
+        board_size: u8,
+        moves: Vec<Option<GoPoint>>,
+        max_visits: u32,
+        request_id: u64,
+        options: KataGoSearchOptions,
+    ) -> Result<KataGoAnalysis, String> {
+        let budget = options.budget(max_visits)?;
+        let query = make_query(board_size, &moves, &budget)?;
         let engine = file_path(engine_path, "KataGo 可执行文件")?;
         #[cfg(windows)]
         if !engine.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
@@ -94,8 +162,9 @@ impl KataGoService {
         }
         let result = tokio::select! {
             _ = &mut rx => Err("KataGo 分析已取消。".into()),
-            result = timeout(Duration::from_secs(45), run(engine, model, config, query, board_size, moves.len())) => {
-                result.unwrap_or_else(|_| Err("KataGo 启动或分析超时。可尝试较小模型、降低访问数；首次 OpenCL 调优也可能较慢。".into()))
+            result = timeout(Duration::from_secs(budget.process_seconds),
+                run(engine, model, config, query, board_size, moves.len(), options.mode)) => {
+                result.unwrap_or_else(|_| Err("KataGo 启动或分析超时。请检查所选后端和驱动，或降低本次访问数；首次 GPU 调优较慢。".into()))
             }
         };
         *self.active.lock().await = None;
@@ -133,9 +202,9 @@ fn from_vertex(vertex: &str, size: u8) -> Result<Option<GoPoint>, String> {
     Ok(Some(GoPoint { x, y: size - row }))
 }
 
-fn make_query(size: u8, moves: &[Option<GoPoint>], max_visits: u32) -> Result<String, String> {
-    if !matches!(size, 9 | 13 | 19) || moves.len() > 2048 || !(2..=512).contains(&max_visits) {
-        return Err("KataGo 仅支持当前应用的 9/13/19 路、至多 2048 手、2–512 次访问。".into());
+fn make_query(size: u8, moves: &[Option<GoPoint>], budget: &SearchBudget) -> Result<String, String> {
+    if !matches!(size, 9 | 13 | 19) || moves.len() > 2048 {
+        return Err("KataGo 仅支持当前应用的 9/13/19 路、至多 2048 手。".into());
     }
     if moves.windows(2).any(|w| w[0].is_none() && w[1].is_none()) {
         return Err("连续两次停着后已终局，无需分析行棋。".into());
@@ -144,15 +213,20 @@ fn make_query(size: u8, moves: &[Option<GoPoint>], max_visits: u32) -> Result<St
         Ok((if i % 2 == 0 { "B" } else { "W" }, to_vertex(p, size)?))
     }).collect::<Result<Vec<_>, String>>()?;
     // This explicit rule object matches the app: positional superko, area, no suicide, unchanged komi.
-    let query = json!({
+    let mut query = json!({
         "id": QUERY_ID,
         "initialPlayer": "B",
         "moves": turns,
         "rules": {"ko": "POSITIONAL", "scoring": "AREA", "tax": "NONE", "suicide": false,
                   "hasButton": false, "whiteHandicapBonus": "0", "friendlyPassOk": false},
-        "komi": 7.5, "boardXSize": size, "boardYSize": size, "maxVisits": max_visits,
+        "komi": 7.5, "boardXSize": size, "boardYSize": size, "maxVisits": budget.visits,
         "analysisPVLen": 8, "overrideSettings": { "ignorePreRootHistory": false },
     });
+    if let Some(seconds) = budget.search_seconds {
+        // KataGo's analysis query supports SearchParams via overrideSettings.
+        // This budget does not include model initialization or GPU tuning.
+        query["overrideSettings"]["maxTime"] = json!(seconds);
+    }
     Ok(format!("{query}\n"))
 }
 
@@ -169,6 +243,7 @@ struct RawRoot {
     current_player: String,
     winrate: f64,
     score_lead: f64,
+    visits: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -223,16 +298,22 @@ fn parse_message(line: &[u8], size: u8, ply: usize) -> Result<Option<KataGoAnaly
     if candidates.is_empty() {
         return Err("KataGo 没有返回候选点。".into());
     }
-    Ok(Some(KataGoAnalysis { candidates, root_winrate, root_score_lead }))
+    Ok(Some(KataGoAnalysis { candidates, root_winrate, root_score_lead, root_visits: raw.root_info.visits }))
 }
 
-async fn run(engine: PathBuf, model: PathBuf, config: PathBuf, query: String, size: u8, ply: usize)
+fn native_overrides(mode: KataGoSearchMode) -> &'static str {
+    match mode {
+        KataGoSearchMode::EngineConfig => "reportAnalysisWinratesAs=BLACK,logDir=,logDirDated=,logFile=",
+        KataGoSearchMode::Balanced => "reportAnalysisWinratesAs=BLACK,numAnalysisThreads=1,numSearchThreadsPerAnalysisThread=2,nnCacheSizePowerOfTwo=16,nnMutexPoolSizePowerOfTwo=12,nnMaxBatchSize=2,logDir=,logDirDated=,logFile=",
+    }
+}
+
+async fn run(engine: PathBuf, model: PathBuf, config: PathBuf, query: String, size: u8, ply: usize, mode: KataGoSearchMode)
     -> Result<KataGoAnalysis, String>
 {
     let mut command = Command::new(&engine);
     command.arg("analysis").arg("-model").arg(model).arg("-config").arg(config)
-        .args(["-override-config",
-            "reportAnalysisWinratesAs=BLACK,numAnalysisThreads=1,numSearchThreadsPerAnalysisThread=2,nnCacheSizePowerOfTwo=16,nnMutexPoolSizePowerOfTwo=12,nnMaxBatchSize=2,logDir=,logDirDated=,logFile="])
+        .args(["-override-config", native_overrides(mode)])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     if let Some(dir) = engine.parent() { command.current_dir(dir); }
     #[cfg(windows)]
@@ -295,22 +376,46 @@ mod tests {
 
     #[test]
     fn query_carries_actual_history_rules_and_bounds() {
+        let budget = KataGoSearchOptions::default().budget(32).unwrap();
         let q: Value = serde_json::from_str(&make_query(
-            9, &[Some(GoPoint { x: 3, y: 5 }), None], 32,
+            9, &[Some(GoPoint { x: 3, y: 5 }), None], &budget,
         ).unwrap()).unwrap();
         assert_eq!(q["moves"], json!([["B", "D4"], ["W", "pass"]]));
         assert_eq!(q["rules"]["ko"], "POSITIONAL");
         assert_eq!(q["komi"], 7.5);
-        assert!(make_query(17, &[], 32).is_err());
-        assert!(make_query(19, &[], 1024).is_err());
-        assert!(make_query(19, &[None, None], 20).is_err());
+        assert!(make_query(17, &[], &budget).is_err());
+        assert!(KataGoSearchOptions::default().budget(1024).is_err());
+        assert!(make_query(19, &[None, None], &budget).is_err());
+        assert!(q["overrideSettings"].get("maxTime").is_none());
+    }
+
+    #[test]
+    fn engine_config_preserves_strength_settings_and_accepts_bounded_native_budget() {
+        let options: KataGoSearchOptions = serde_json::from_value(json!({
+            "mode": "engineConfig", "maxTimeSeconds": 60,
+        })).unwrap();
+        let budget = options.budget(1600).unwrap();
+        assert_eq!(budget.process_seconds, 150);
+        let q: Value = serde_json::from_str(&make_query(19, &[], &budget).unwrap()).unwrap();
+        assert_eq!(q["maxVisits"], 1600);
+        assert_eq!(q["overrideSettings"]["maxTime"], 60);
+        let cli = native_overrides(options.mode);
+        for preserved in ["numSearchThreads", "numAnalysisThreads", "nnMaxBatchSize", "nnCacheSize", "gpu", "onnxProvider"] {
+            assert!(!cli.contains(preserved), "{cli} must preserve {preserved}");
+        }
+        assert!(options.budget(NATIVE_VISIT_LIMIT + 1).is_err());
+        for max_time_seconds in [0, NATIVE_TIME_LIMIT_SECONDS + 1] {
+            assert!(KataGoSearchOptions { max_time_seconds: Some(max_time_seconds), ..options }.budget(1600).is_err());
+        }
+        assert_eq!(KataGoSearchOptions { max_time_seconds: None, ..options }.budget(1600).unwrap().search_seconds,
+            Some(NATIVE_DEFAULT_SECONDS));
     }
 
     #[test]
     fn final_report_translates_passes_orders_and_white_perspective() {
         let raw = json!({
             "id": QUERY_ID, "turnNumber": 1, "isDuringSearch": false,
-            "rootInfo": {"currentPlayer": "W", "winrate": 0.25, "scoreLead": -4.0},
+            "rootInfo": {"currentPlayer": "W", "winrate": 0.25, "scoreLead": -4.0, "visits": 28},
             "moveInfos": [
                 {"move": "pass", "order": 1, "visits": 2, "winrate": 0.5, "scoreLead": 0.5},
                 {"move": "J9", "order": 0, "visits": 25, "winrate": 0.2, "scoreLead": -5.0, "pv": ["J9", "pass"]},
@@ -319,6 +424,7 @@ mod tests {
         let r = parse_message(&serde_json::to_vec(&raw).unwrap(), 9, 1).unwrap().unwrap();
         assert_eq!(r.root_winrate, 0.75);
         assert_eq!(r.root_score_lead, 4.0);
+        assert_eq!(r.root_visits, Some(28));
         assert_eq!(r.candidates[0].winrate, 0.8);
         assert_eq!(r.candidates[0].x, Some(8));
         assert_eq!(r.candidates[0].variation, vec![Some(GoPoint { x: 8, y: 0 }), None]);

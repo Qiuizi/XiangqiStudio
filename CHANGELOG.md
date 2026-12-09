@@ -5,7 +5,7 @@
 - **CEL 品牌**：Xiangqi Studio 项目更名为 CEL（Chess Engine Lab），仓库和官网切换到新地址。
 - **四棋种**：新增国际象棋、五子棋、围棋；保留中国象棋对局、复盘和残局研究。
 - **网页分析**：国际象棋使用 Stockfish.js；中国象棋有内置搜索，五子棋与围棋提供内置候选分析。
-- **桌面引擎**：中国象棋继续使用 Pikafish；可配置 Stockfish 人机、Rapfi 和 KataGo。
+- **桌面引擎**：Pikafish 可接最新版官方程序与配套 NNUE；Stockfish 19 原生完整版可持续多线分析；Rapfi 原生多候选；KataGo 保留官方后端和配置并开放搜索预算。
 - **项目入口**：更新宣传页、README、网页入门和桌面引擎配置。
 
 体验当前版：[网页版](https://qiuizi.github.io/CEL/play/) · [桌面源码](docs/getting-started.md#从源码运行桌面版)。

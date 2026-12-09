@@ -35,24 +35,51 @@
         </header>
         <div class="turn-card" aria-live="polite">
           <span class="turn-dot" :class="turn"></span><strong>{{ status }}</strong>
+          <small v-if="nativeEngine && busy && nativePlayingDepth">深度 {{ nativePlayingDepth }}</small>
         </div>
         <label class="field">对局模式
           <select v-model="mode" @change="resetGame">
             <option value="local">同屏双人</option>
-            <option value="web">人机对弈（Stockfish，执白）</option>
-            <option v-if="desktop" value="engine">人机对弈（桌面 Stockfish，执白）</option>
+            <option value="web">人机对弈（浏览器 Stockfish Lite，执白）</option>
+            <option v-if="desktop" value="engine">人机对弈（桌面 Stockfish 完整版，执白）</option>
           </select>
         </label>
-        <div v-if="enabledEngine" class="engine-details">
-          <label v-if="nativeEngine" class="field">Stockfish 可执行文件
-            <input v-model.trim="executable" :disabled="busy" placeholder="例如 D:\\Engines\\stockfish.exe" />
-          </label>
-          <p v-if="nativeEngine" class="hint">先<a :href="STOCKFISH_RELEASES" target="_blank" rel="noopener noreferrer" @click.prevent="openStockfishReleases">下载官方发行包</a>并解压。选择的是可执行程序，不是 ZIP。</p>
-          <p v-else class="hint">本机运行 Stockfish 19 Lite；无需安装，首次使用会加载约 1.9 MB 的引擎。</p>
-          <label class="field">引擎强度：{{ skill }}
+        <div v-if="mode === 'web'" class="engine-details">
+          <label class="field">浏览器引擎强度：{{ skill }}
             <input v-model.number="skill" type="range" min="0" max="20" :disabled="busy" />
           </label>
-          <button v-if="canRetry" class="text-btn" @click="playEngine">重试 AI 落子</button>
+        </div>
+        <p v-if="nativeEngine" class="hint">完整棋力 · {{ nativePlayLimit === 'manual' ? '持续搜索，手动令电脑落子' : `每步搜索 ${nativePlaySeconds || '—'} 秒，可提前落子` }}。</p>
+        <details v-if="showNativeSettings" class="engine-details" open>
+          <summary>桌面 Stockfish 设置</summary>
+          <label class="field">Stockfish 可执行文件
+            <input v-model.trim="executable" :disabled="busy || analyzing" placeholder="已解压的 Stockfish 19 可执行文件绝对路径" />
+          </label>
+          <p class="hint">请先<a :href="STOCKFISH_NATIVE_RELEASE" target="_blank" rel="noopener noreferrer" @click.prevent="openStockfishReleases">下载官方 Stockfish 19 完整版</a>，解压后填写可执行文件的绝对路径。此版本没有附带桌面引擎，也不会自动改用 Lite。</p>
+          <div class="native-settings">
+            <label class="field">线程数（留空自动）
+              <input v-model.number="threads" type="number" inputmode="numeric" min="1" max="1024" step="1" :disabled="busy || analyzing" />
+            </label>
+            <label class="field">Hash（MiB）
+              <input v-model.number="hashMb" type="number" inputmode="numeric" min="1" step="1" :disabled="busy || analyzing" />
+            </label>
+          </div>
+          <template v-if="nativeEngine">
+            <label class="field">电脑如何决定落子
+              <select v-model="nativePlayLimit" :disabled="busy">
+                <option value="manual">持续搜索，手动令电脑落子</option>
+                <option value="timed">按设定时长落子</option>
+              </select>
+            </label>
+            <label v-if="nativePlayLimit === 'timed'" class="field">每步用时（秒）
+              <input v-model.number="nativePlaySeconds" type="number" min="0.1" step="0.1" :disabled="busy"/>
+            </label>
+          </template>
+        </details>
+        <div v-if="canRetry || nativeEngine && busy" class="actions">
+          <button v-if="canRetry" class="text-btn" type="button" @click="playEngine">重试 AI 落子</button>
+          <button v-if="nativeEngine && busy" class="text-btn" type="button"
+            :disabled="finishPending" @click="finishEngineMove">用当前最佳走法落子</button>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
@@ -79,13 +106,25 @@
         </div>
         <section class="analysis-panel" aria-label="Stockfish 局面分析">
           <div class="analysis-head">
-            <h2>局面分析 <small>Stockfish 19 Lite</small></h2>
-            <button v-if="analyzing" class="text-btn" type="button" @click="clearAnalysis">停止分析</button>
-            <button v-else class="text-btn" type="button" :disabled="busy || over || !!pendingPromotion"
+            <h2>局面分析 <small>{{ usingNativeAnalysis ? STOCKFISH_NATIVE_NAME : 'Stockfish 19 Lite' }}</small></h2>
+            <button v-if="analyzing" class="text-btn" type="button" :disabled="finishPending" @click="stopAnalysis">停止分析</button>
+            <button v-else class="text-btn" type="button" :disabled="busy || over || !!pendingPromotion || (usingNativeAnalysis && !executable)"
               @click="analyzePosition">分析当前局面</button>
           </div>
+          <div v-if="desktop" class="native-settings">
+            <label class="field">分析引擎
+              <select v-model="analysisEngine" :disabled="busy || analyzing" @change="clearAnalysis">
+                <option value="native">桌面 Stockfish 19 完整版</option>
+                <option value="web">浏览器 Stockfish 19 Lite</option>
+              </select>
+            </label>
+            <label v-if="usingNativeAnalysis" class="field">候选线路数
+              <input v-model.number="analysisMultiPv" type="number" min="1" max="12" step="1" :disabled="analyzing" />
+            </label>
+          </div>
           <div aria-live="polite">
-            <p v-if="analyzing" class="hint">正在计算候选走法；首次加载可能较慢。</p>
+            <p v-if="analyzing && usingNativeAnalysis" class="hint">持续分析，直至你按停止。</p>
+            <p v-else-if="analyzing" class="hint">正在计算候选走法；首次加载可能较慢。</p>
             <p v-if="analysisError" class="error">{{ analysisError }}</p>
             <template v-if="analysisRows.length">
               <p class="hint">白方视角：正分利白，负分利黑。</p>
@@ -97,7 +136,7 @@
               </ol>
             </template>
           </div>
-          <a class="hint analysis-source" :href="stockfishNotice" target="_blank" rel="noopener noreferrer">引擎许可证与对应源代码</a>
+          <a class="hint analysis-source" :href="usingNativeAnalysis ? STOCKFISH_NATIVE_RELEASE : stockfishNotice" target="_blank" rel="noopener noreferrer">引擎许可证与对应源代码</a>
         </section>
         <div v-if="history.length" class="moves">
           <h2>棋谱 <small>{{ history.length }} 步</small></h2>
@@ -128,16 +167,17 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { Chess, type Move, type Square } from 'chess.js';
 import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
-import { analysisSan, formatAnalysisScore, searchStockfish, STOCKFISH_WEB_FILES, type StockfishResult } from '../core/westernChess/stockfishWeb';
+import { analysisSan, formatAnalysisScore, parseUciAnalysis, searchStockfish, STOCKFISH_WEB_FILES, type StockfishResult } from '../core/westernChess/stockfishWeb';
+import { cancelNativeStockfish, finishNativeStockfish, newStockfishLineBatch, newStockfishRequestId, searchNativeStockfish,
+  STOCKFISH_NATIVE_NAME, STOCKFISH_NATIVE_RELEASE, type NativeSearchOptions } from '../core/westernChess/stockfishNative';
 import PieceIcon from '../components/westernChess/PieceIcon.vue';
 
 const desktop = isTauri();
-const STOCKFISH_RELEASES = 'https://github.com/official-stockfish/Stockfish/releases';
 const game = shallowRef(new Chess());
 const selected = ref<Square | null>(null);
 const pendingPromotion = ref<{ from: Square; to: Square; choices: Promotion[] } | null>(null);
@@ -163,7 +203,16 @@ const SK = 'xiangqistudio.stockfish.path';
 const executable = ref('');
 try { executable.value = localStorage.getItem(SK) ?? ''; } catch {}
 watch(executable, value => { try { localStorage.setItem(SK, value); } catch {} });
-const skill = ref(8);
+const skill = ref(8); // Browser Lite only.
+const threads = ref<number | ''>(Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 2)));
+const hashMb = ref<number | ''>(256);
+const nativePlayLimit = ref<'manual' | 'timed'>('timed');
+const nativePlaySeconds = ref<number | ''>(10);
+const nativePlayingDepth = ref(0);
+const analysisEngine = ref<'native' | 'web'>(desktop ? 'native' : 'web');
+const analysisMultiPv = ref<number | ''>(3);
+const usingNativeAnalysis = computed(() => desktop && analysisEngine.value === 'native');
+const finishPending = ref(false);
 const busy = ref(false);
 const analyzing = ref(false);
 const analysisError = ref('');
@@ -171,6 +220,7 @@ const analysis = shallowRef<{ result: StockfishResult; fen: string; side: 'w' | 
 const stockfishNotice = new URL(`${import.meta.env.BASE_URL}${STOCKFISH_WEB_FILES.notices}`, window.location.href).href;
 let analysisAbort: AbortController | null = null;
 let webBotAbort: AbortController | null = null;
+let pendingAnalysisRequest: number | null = null;
 const analysisRows = computed(() => {
   const item = analysis.value;
   if (!item) return [];
@@ -202,7 +252,8 @@ const canClaimDraw = computed(() => Boolean(drawOptions.value.now || drawOptions
 const turns = computed(() => Array.from({ length: Math.ceil(history.value.length / 2) }, (_, i) => history.value.slice(i*2, i*2+2)));
 const nativeEngine = computed(() => mode.value === 'engine' && desktop);
 const enabledEngine = computed(() => mode.value === 'web' || nativeEngine.value);
-const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value && (!nativeEngine.value || !!executable.value));
+const showNativeSettings = computed(() => desktop && (nativeEngine.value || usingNativeAnalysis.value));
+const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value );
 const boardLocked = computed(() => busy.value || over.value || !!pendingPromotion.value ||
   (enabledEngine.value && (turn.value === 'b' || (nativeEngine.value && !executable.value))));
 const targets = computed(() => new Set(selected.value ? game.value.moves({ square: selected.value, verbose: true }).map(m => m.to) : []));
@@ -224,7 +275,7 @@ const status = computed(() => {
   if (end && 'winner' in end) return `${end.winner === 'w' ? '白方' : '黑方'}将杀获胜`;
   if (end && 'draw' in end) return `和棋 · ${drawLabels[end.draw]}`;
   if (busy.value) return 'Stockfish 正在思考…';
-  if (nativeEngine.value && !executable.value) return '请先填写 Stockfish 路径';
+  if (nativeEngine.value && !executable.value) return '请先配置官方 Stockfish 19 可执行文件';
   return `${turn.value === 'w' ? '白方' : '黑方'}走棋${inCheck.value ? ' · 将军' : ''}`;
 });
 
@@ -232,11 +283,12 @@ function invalidate() {
   epoch++;
   const id = pendingRequest;
   pendingRequest = null;
+  nativePlayingDepth.value = 0;
   busy.value = false;
   webBotAbort?.abort();
   webBotAbort = null;
   clearAnalysis();
-  if (id !== null && desktop) void invoke('chess_stop_stockfish', { requestId: id }).catch(() => {});
+  if (id !== null && desktop) void cancelNativeStockfish(id).catch(() => {});
 }
 onBeforeUnmount(invalidate);
 
@@ -322,49 +374,126 @@ function makePlayerMove(from: Square, to: Square, promotion?: Promotion) {
 function clearAnalysis() {
   analysisAbort?.abort();
   analysisAbort = null;
+  const id = pendingAnalysisRequest;
+  pendingAnalysisRequest = null;
+  if (id !== null) void cancelNativeStockfish(id).catch(() => {});
   analysis.value = null;
   analyzing.value = false;
+  finishPending.value = false;
   analysisError.value = '';
 }
+function positiveInt(value: number | '', label: string, max: number): number | undefined {
+  if (value === '') return undefined;
+  if (!Number.isSafeInteger(value) || value <= 0 || value > max) throw new Error(`${label}需要在 1–${max} 之间。`);
+  return value;
+}
+function nativeOptions(multiPv: number, moveTimeMs?: number): NativeSearchOptions {
+  return {
+    threads: positiveInt(threads.value, '线程数', 1024),
+    hashMb: positiveInt(hashMb.value, 'Hash', 33554432),
+    multiPv,
+    moveTimeMs,
+  };
+}
+function playTime(): number | undefined {
+  if (nativePlayLimit.value === 'manual') return undefined;
+  if (typeof nativePlaySeconds.value !== 'number' || !Number.isFinite(nativePlaySeconds.value) ||
+    nativePlaySeconds.value < 0.1 || nativePlaySeconds.value * 1000 > 4294967295) {
+    throw new Error('请输入合法的每步用时，最短为 0.1 秒。');
+  }
+  return Math.round(nativePlaySeconds.value * 1000);
+}
+function stopAnalysis() {
+  const id = pendingAnalysisRequest;
+  if (id === null) { clearAnalysis(); return; }
+  if (finishPending.value) return;
+  finishPending.value = true;
+  void finishNativeStockfish(id).catch((err: unknown) => {
+    if (pendingAnalysisRequest === id) {
+      finishPending.value = false;
+      analysisError.value = String(err);
+    }
+  });
+}
 async function analyzePosition() {
-  if (busy.value || over.value || pendingPromotion.value || analyzing.value) return;
+  if (busy.value || over.value || pendingPromotion.value || analyzing.value || (usingNativeAnalysis.value && !executable.value)) return;
   clearAnalysis();
   const controller = new AbortController();
   analysisAbort = controller;
   analyzing.value = true;
-  const fen = game.value.fen(), side = game.value.turn();
+  const fen = game.value.fen(), side = game.value.turn(), moves = uciHistory(game.value);
+  const native = usingNativeAnalysis.value;
   try {
-    const result = await searchStockfish({
-      moves: uciHistory(game.value), ms: 1050, variationCount: 3, signal: controller.signal,
-    });
-    if (analysisAbort !== controller) return;
-    if (!result.lines.length) throw new Error('本次没有返回可展示的分析，请重试。');
-    analysis.value = { result, fen, side };
+    if (native) {
+      const requested = positiveInt(analysisMultiPv.value, '候选线路数', 12) ?? 3;
+      const count = Math.min(requested, game.value.moves().length);
+      const batch = newStockfishLineBatch(count);
+      const id = newStockfishRequestId();
+      const options = nativeOptions(count);
+      pendingAnalysisRequest = id;
+      let lastUpdate = 0;
+      function display(bestMove: string | null) {
+        if (analysisAbort?.signal !== controller.signal) return;
+        const lines = batch.lines();
+        if (lines.length) analysis.value = { result: { bestMove, lines }, fen, side };
+      }
+      const bestMove = await searchNativeStockfish(executable.value, moves, options, id, line => {
+        if (pendingAnalysisRequest !== id || !batch.append(line)) return;
+        const now = performance.now();
+        if (now - lastUpdate > 130) {
+          lastUpdate = now;
+          display(null);
+        }
+      });
+      if (pendingAnalysisRequest === id) display(bestMove);
+    } else {
+      const result = await searchStockfish({ moves, ms: 1050, variationCount: 3, signal: controller.signal });
+      if (analysisAbort !== controller) return;
+      if (!result.lines.length) throw new Error('本次没有返回可展示的分析，请重试。');
+      analysis.value = { result, fen, side };
+    }
   } catch (err) {
     if (analysisAbort === controller) analysisError.value = err instanceof Error ? err.message : String(err);
   } finally {
     if (analysisAbort === controller) {
       analysisAbort = null;
+      pendingAnalysisRequest = null;
       analyzing.value = false;
+      finishPending.value = false;
     }
   }
+}
+function finishEngineMove() {
+  const id = pendingRequest;
+  if (id === null || finishPending.value) return;
+  finishPending.value = true;
+  void finishNativeStockfish(id).catch((err: unknown) => {
+    if (pendingRequest === id) {
+      finishPending.value = false;
+      error.value = String(err);
+    }
+  });
 }
 async function playEngine() {
   if (!canRetry.value) return;
   clearAnalysis();
   const rev = ++epoch;
-  const id = Date.now() * 1000 + (rev % 1000);
+  const id = newStockfishRequestId();
   const native = nativeEngine.value;
   const controller = native ? null : new AbortController();
   if (native) pendingRequest = id;
   else webBotAbort = controller;
   busy.value = true;
+  nativePlayingDepth.value = 0;
   error.value = '';
   try {
     const moves = uciHistory(game.value);
-    const move = native ? await invoke<string>('chess_stockfish_move', {
-      executable: executable.value.replace(/^"|"$/g, ''), moves, skill: skill.value, requestId: id,
-    }) : (await searchStockfish({ moves, ms: 420, skill: skill.value, signal: controller?.signal })).bestMove;
+    const move = native
+      ? await searchNativeStockfish(executable.value, moves, nativeOptions(1,playTime()), id, line => {
+          const info = parseUciAnalysis(line);
+          if (rev === epoch && info && info.depth > nativePlayingDepth.value) nativePlayingDepth.value = info.depth;
+        })
+      : (await searchStockfish({ moves, ms: 420, skill: skill.value, signal: controller?.signal })).bestMove;
     if (rev !== epoch || !enabledEngine.value || turn.value !== 'b') return;
     if (!move) throw new Error('Stockfish 没有返回合法走法，请重试。');
     refresh(applyUci(game.value, move));
@@ -373,14 +502,16 @@ async function playEngine() {
   } finally {
     if (rev === epoch) {
       pendingRequest = null;
+      nativePlayingDepth.value = 0;
       webBotAbort = null;
       busy.value = false;
+      finishPending.value = false;
     }
   }
 }
 async function openStockfishReleases() {
-  try { await openUrl(STOCKFISH_RELEASES); }
-  catch { error.value = `无法打开浏览器。请手动访问 ${STOCKFISH_RELEASES}`; }
+  try { await openUrl(STOCKFISH_NATIVE_RELEASE); }
+  catch { error.value = `无法打开浏览器。请手动访问 ${STOCKFISH_NATIVE_RELEASE}`; }
 }
 function downloadPgn() {
   const url = URL.createObjectURL(new Blob([exportPgn(game.value, claimedDraw.value)], { type: 'application/x-chess-pgn' }));
@@ -420,6 +551,7 @@ input:not([type=range]),select { border: 1px solid var(--paper-line); border-rad
 input[type=range] { accent-color: var(--paper-accent); }
 .engine-details { display: grid; padding: 10px; border: 1px solid var(--paper-line); border-radius: 8px; }
 .engine-details > * + * { margin-top: 8px; }
+.native-settings { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 8px; margin-top: 8px; min-width: 0; }
 summary { cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .actions button,.text-btn { padding: 6px 11px; border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper-surface); color: var(--paper-ink); cursor: pointer; }

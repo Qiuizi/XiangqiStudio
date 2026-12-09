@@ -7,6 +7,18 @@ export const engineNames: Record<StoneEngine,string> = {
   builtIn:'内置分析', rapfi:'Rapfi（桌面）', katago:'KataGo（桌面）', wasmRapfi:'Rapfi（浏览器）',
 };
 export type EngineFiles = { executable:string; model:string; config:string };
+export type NativeStoneSearch = { rapfiSeconds:number; goSeconds:number; goVisits:number };
+export const nativeStoneDefaults: NativeStoneSearch = {rapfiSeconds:10,goSeconds:30,goVisits:1600};
+function inRange(value:unknown, low:number, high:number, fallback:number):number {
+  return typeof value==='number' && Number.isFinite(value) ? Math.max(low,Math.min(high,Math.floor(value))) : fallback;
+}
+export function normalizeNativeStoneSearch(value:Partial<NativeStoneSearch>={}):NativeStoneSearch {
+  return {
+    rapfiSeconds:inRange(value.rapfiSeconds,1,180,nativeStoneDefaults.rapfiSeconds),
+    goSeconds:inRange(value.goSeconds,1,300,nativeStoneDefaults.goSeconds),
+    goVisits:inRange(value.goVisits,2,1000000,nativeStoneDefaults.goVisits),
+  };
+}
 let serial=0;
 
 function askWorker(session:StoneSession, purpose:'move'|'analysis', id:number, signal:AbortSignal):Promise<BotReply>{
@@ -35,32 +47,42 @@ async function native<T>(command:string, cancel:string, params:Record<string,unk
   try { return await invoke<T>(command,{...params,requestId:id}); }
   finally{signal.removeEventListener('abort',abort);}
 }
-async function askRapfi(game:GomokuState, source:StoneEngine, files:EngineFiles, id:number, signal:AbortSignal):Promise<StonePoint>{
+async function askRapfi(game:GomokuState, source:StoneEngine, files:EngineFiles, id:number, signal:AbortSignal, search:NativeStoneSearch):Promise<StonePoint>{
   if(source==='wasmRapfi'){
     const {requestRapfiMove}=await import('./gomokuRapfi');
     return requestRapfiMove(game,{signal,timeMs:800});
   }
   if(!files.executable.trim())throw new Error('先填写 Rapfi 可执行文件的绝对路径。');
-  return native('rapfi_move','rapfi_cancel',{executable:files.executable,moves:game.history},id,signal);
+  return native('rapfi_move','rapfi_cancel',{executable:files.executable,moves:game.history,limits:{moveTimeMs:search.rapfiSeconds*1000}},id,signal);
 }
-async function askKataGo(game:GoState, files:EngineFiles, id:number, signal:AbortSignal):Promise<StoneCandidate[]>{
+async function analyzeRapfi(game:GomokuState,files:EngineFiles,id:number,signal:AbortSignal,search:NativeStoneSearch):Promise<StoneCandidate[]>{
+  if(!files.executable.trim())throw new Error('先填写 Rapfi 可执行文件的绝对路径。');
+  const result=await native<{bestMove:StonePoint;candidates:StoneCandidate[];perspective:'black'|'white'}>(
+    'rapfi_analyze','rapfi_cancel',
+    {executable:files.executable,moves:game.history,limits:{moveTimeMs:search.rapfiSeconds*1000},multiPv:3},id,signal);
+  return result.candidates.length ? result.candidates.map(row=>({...row,perspective:result.perspective})) : [result.bestMove];
+}
+async function askKataGo(game:GoState, files:EngineFiles, id:number, signal:AbortSignal, search:NativeStoneSearch):Promise<StoneCandidate[]>{
   if(!files.executable.trim()||!files.model.trim()||!files.config.trim())throw new Error('先填写 KataGo 程序、模型和分析配置的绝对路径。');
   const result=await native<{candidates:StoneCandidate[]}>('katago_analyze','katago_cancel',{
     enginePath:files.executable, modelPath:files.model, configPath:files.config,
-    boardSize:game.size,moves:game.moves,maxVisits:90,
+    boardSize:game.size,moves:game.moves,maxVisits:search.goVisits,
+    options:{mode:'engineConfig',maxTimeSeconds:search.goSeconds},
   },id,signal);
   return result.candidates;
 }
-export async function runStoneAnalysis(session:StoneSession,engine:StoneEngine,files:EngineFiles,signal:AbortSignal):Promise<StoneCandidate[]>{
-  const id=++serial;
-  if(session.kind==='gomoku'&&(engine==='rapfi'||engine==='wasmRapfi'))return [await askRapfi(session.game,engine,files,id,signal)];
-  if(session.kind==='go'&&engine==='katago')return askKataGo(session.game,files,id,signal);
+export async function runStoneAnalysis(session:StoneSession,engine:StoneEngine,files:EngineFiles,signal:AbortSignal, parameters:Partial<NativeStoneSearch>={}):Promise<StoneCandidate[]>{
+  const id=++serial,search=normalizeNativeStoneSearch(parameters);
+  if(session.kind==='gomoku'&&engine==='rapfi')return analyzeRapfi(session.game,files,id,signal,search);
+  if(session.kind==='gomoku'&&engine==='wasmRapfi')return [await askRapfi(session.game,engine,files,id,signal,search)];
+  if(session.kind==='go'&&engine==='katago')return askKataGo(session.game,files,id,signal,search);
   if(engine!=='builtIn')throw new Error('这个引擎不适用于当前棋种。');
   return (await askWorker(session,'analysis',id,signal)).candidates??[];
 }
-export async function runStoneMove(session:StoneSession,engine:StoneEngine,files:EngineFiles,signal:AbortSignal):Promise<StonePoint|null>{
+export async function runStoneMove(session:StoneSession,engine:StoneEngine,files:EngineFiles,signal:AbortSignal, search:Partial<NativeStoneSearch>={}):Promise<StonePoint|null>{
   if(engine==='builtIn')return (await askWorker(session,'move',++serial,signal)).move;
-  const best=(await runStoneAnalysis(session,engine,files,signal))[0];
+  if(session.kind==='gomoku'&&engine==='rapfi')return askRapfi(session.game,engine,files,++serial,signal,normalizeNativeStoneSearch(search));
+  const best=(await runStoneAnalysis(session,engine,files,signal,search))[0];
   if(!best)throw new Error('引擎未返回走法。');
   if(best.x===null || best.y===null){if(session.kind==='go')return null;throw new Error('五子棋引擎没有返回可落子坐标。');}
   return {x:best.x,y:best.y};

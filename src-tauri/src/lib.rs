@@ -100,6 +100,31 @@ async fn chess_stockfish_move(
 }
 
 #[tauri::command]
+async fn chess_stockfish_search(
+    state: State<'_, western_chess::StockfishService>,
+    executable: String,
+    moves: Vec<String>,
+    request_id: u64,
+    options: western_chess::StockfishOptions,
+    on_info: tauri::ipc::Channel<String>,
+) -> Result<String, String> {
+    state
+        .search(executable, moves, options, request_id, move |line| {
+            let _ = on_info.send(line);
+        })
+        .await
+}
+
+#[tauri::command]
+async fn chess_finish_stockfish_search(
+    state: State<'_, western_chess::StockfishService>,
+    request_id: u64,
+) -> Result<(), String> {
+    state.finish(request_id).await;
+    Ok(())
+}
+
+#[tauri::command]
 async fn chess_stop_stockfish(
     state: State<'_, western_chess::StockfishService>,
     request_id: Option<u64>,
@@ -114,8 +139,21 @@ async fn rapfi_move(
     executable: String,
     moves: Vec<rapfi::RapfiPoint>,
     request_id: u64,
+    limits: Option<rapfi::RapfiLimits>,
 ) -> Result<rapfi::RapfiPoint, String> {
-    state.best_move(executable, moves, request_id).await
+    state.best_move(executable, moves, request_id, limits.unwrap_or_default()).await
+}
+
+#[tauri::command]
+async fn rapfi_analyze(
+    state: State<'_, rapfi::RapfiService>,
+    executable: String,
+    moves: Vec<rapfi::RapfiPoint>,
+    request_id: u64,
+    limits: Option<rapfi::RapfiLimits>,
+    multi_pv: u8,
+) -> Result<rapfi::RapfiAnalysis, String> {
+    state.analyze(executable, moves, request_id, limits.unwrap_or_default(), multi_pv).await
 }
 
 #[tauri::command]
@@ -137,9 +175,10 @@ async fn katago_analyze(
     moves: Vec<Option<katago::GoPoint>>,
     max_visits: u32,
     request_id: u64,
+    options: Option<katago::KataGoSearchOptions>,
 ) -> Result<katago::KataGoAnalysis, String> {
     state
-        .analyze(
+        .analyze_with_options(
             engine_path,
             model_path,
             config_path,
@@ -147,6 +186,7 @@ async fn katago_analyze(
             moves,
             max_visits,
             request_id,
+            options.unwrap_or_default(),
         )
         .await
 }
@@ -189,8 +229,11 @@ pub fn run() {
             set_engine_options,
             restart_engine,
             chess_stockfish_move,
+            chess_stockfish_search,
+            chess_finish_stockfish_search,
             chess_stop_stockfish,
             rapfi_move,
+            rapfi_analyze,
             rapfi_cancel,
             katago_analyze,
             katago_cancel

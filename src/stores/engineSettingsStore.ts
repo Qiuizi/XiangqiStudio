@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
+import { supportedPikafishOptions } from '../core/chess/pikafishOptions';
 
 export interface UciOptionMeta {
   name: string;
@@ -24,6 +25,8 @@ export interface EngineStatusPayload {
 }
 
 const STORAGE_KEY = 'xiangqi_engine_settings_v03';
+export const PIKAFISH_OFFICIAL_RELEASE = 'https://github.com/official-pikafish/Pikafish/releases/tag/Pikafish-2026-09-06';
+const ENGINE_START_TIMEOUT_MS = 18_000;
 
 function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -36,6 +39,7 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
   const engineAuthor = ref('the Pikafish developers');
   const enginePath = ref('');
   const nnuePath = ref('');
+  const configuredEnginePath = ref('');
   const isEngineReady = ref(false);
 
   // Core UCI Parameters
@@ -75,6 +79,7 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
       const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
       if (!raw) return;
       const data = JSON.parse(raw);
+      if (typeof data.configuredEnginePath === 'string') configuredEnginePath.value = data.configuredEnginePath;
       if (typeof data.threads === 'number') threads.value = data.threads;
       if (typeof data.hash === 'number') hash.value = data.hash;
       if (typeof data.multiPv === 'number') multiPv.value = data.multiPv;
@@ -113,6 +118,7 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
   function saveToStorage() {
     try {
       const data = {
+        configuredEnginePath: configuredEnginePath.value,
         threads: threads.value,
         hash: hash.value,
         multiPv: multiPv.value,
@@ -206,7 +212,8 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
         }
       }
 
-      await invoke('set_engine_options', { options: optionsList });
+      const supported = supportedPikafishOptions(availableOptions.value, optionsList);
+      if (supported.length) await invoke('set_engine_options', { options: supported });
       await fetchEngineStatus();
       isApplying.value = false;
       return true;
@@ -217,21 +224,79 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
     }
   }
 
-  async function restartEngine(): Promise<boolean> {
+  async function launchEngine(command: 'start_engine' | 'restart_engine', path: string): Promise<void> {
+    const chosen = await invoke<string>(command, { customPath: path.trim() || null });
+    const expires = Date.now() + ENGINE_START_TIMEOUT_MS;
+    while (Date.now() < expires) {
+      const status = await invoke<EngineStatusPayload>('get_engine_status');
+      if (status.engine_path === chosen) {
+        if (status.ready) {
+          await fetchEngineStatus();
+          if (!isEngineReady.value) throw new Error('皮卡鱼就绪后意外退出');
+          return;
+        }
+        if (!status.running) break;
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, 120));
+    }
+    throw new Error('皮卡鱼未通过就绪检测。请检查可执行文件与 NNUE 是否来自同一官方发行包、架构是否正确。');
+  }
+
+  async function startPreferredEngine(): Promise<boolean> {
     if (!isTauri()) return false;
+    try {
+      await launchEngine('start_engine', configuredEnginePath.value);
+      return true;
+    } catch (error: unknown) {
+      lastError.value = configuredEnginePath.value
+        ? '未启用配置的外部皮卡鱼，未自动切换版本。可修复路径或手动恢复内置。' + String(error)
+        : String(error);
+      return false;
+    }
+  }
+
+  async function usePikafishBinary(path: string): Promise<boolean> {
+    if (!isTauri()) return false;
+    const text = path.trim();
+    const next = text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1).trim() : text;
+    const previous = configuredEnginePath.value;
     isApplying.value = true;
     lastError.value = null;
     try {
-      await invoke('restart_engine', {});
-      await fetchEngineStatus();
-      await applySettings();
-      isApplying.value = false;
+      await launchEngine('restart_engine', next);
+      configuredEnginePath.value = next;
+      saveToStorage();
       return true;
-    } catch (err: any) {
-      lastError.value = String(err);
-      isApplying.value = false;
+    } catch (error: unknown) {
+      // A missing path is validated before disturbing the running engine. Otherwise restore the previous version.
+      const reason = String(error);
+      try {
+        const status = await invoke<EngineStatusPayload>('get_engine_status');
+        if (!status.ready) {
+          if (previous === next) throw new Error('所配置版本未就绪。');
+          await launchEngine('restart_engine', previous);
+        }
+        lastError.value = reason + ' 已保留或恢复可用引擎。';
+      } catch {
+        lastError.value = reason + ' 未能恢复引擎，请检查安装。';
+      }
       return false;
+    } finally {
+      isApplying.value = false;
     }
+  }
+
+  function restartEngine(): Promise<boolean> {
+    return usePikafishBinary(configuredEnginePath.value);
+  }
+
+  function enableFullStrength() {
+    skillLevel.value = availableOptions.value.find(o => o.name === 'Skill Level')?.max ?? 20;
+    limitStrength.value = false;
+    threads.value = Math.max(defaultThreads, Math.min(64, logicalCores - 2));
+    hash.value = Math.max(hash.value, 256);
+    matchSearchType.value = 'movetime';
+    matchMovetimeMs.value = Math.max(matchMovetimeMs.value, 5000);
   }
 
   async function clearHash(): Promise<void> {
@@ -277,6 +342,7 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
     engineAuthor,
     enginePath,
     nnuePath,
+    configuredEnginePath,
     isEngineReady,
 
     threads,
@@ -307,6 +373,9 @@ export const useEngineSettingsStore = defineStore('engineSettings', () => {
     fetchEngineStatus,
     applySettings,
     restartEngine,
+    startPreferredEngine,
+    usePikafishBinary,
+    enableFullStrength,
     clearHash,
     resetToDefaults,
   };

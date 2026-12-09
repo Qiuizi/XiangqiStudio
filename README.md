@@ -16,9 +16,9 @@
 
 | 棋种 | 桌面版引擎 | 网页试玩 |
 | :--- | :--- | :--- |
-| [中国象棋](https://qiuizi.github.io/CEL/play/?game=xiangqi) | **Pikafish**：人机和多变化线分析 | 内置人机、候选走法与变化线、复盘、残局 |
-| [国际象棋](https://qiuizi.github.io/CEL/play/?game=chess) | **Stockfish**：可选本地程序做人机，局面分析仍用内置 Stockfish.js | **Stockfish.js** 人机和局面分析、PGN 导出 |
-| [五子棋](https://qiuizi.github.io/CEL/play/?game=gomoku) | **Rapfi**：人机或推荐一手 | 15 路自由规则、内置人机与候选落点 |
+| [中国象棋](https://qiuizi.github.io/CEL/play/?game=xiangqi) | **Pikafish**：人机与多变化线分析，支持官方最新版及配套 NNUE | 内置人机、候选走法与变化线、复盘、残局 |
+| [国际象棋](https://qiuizi.github.io/CEL/play/?game=chess) | **Stockfish 19 原生完整版**：人机与多变化线深度分析 | **Stockfish.js** 人机和局面分析、PGN 导出 |
+| [五子棋](https://qiuizi.github.io/CEL/play/?game=gomoku) | **Rapfi**：人机、引擎实算候选线 | 15 路自由规则、内置人机与候选落点 |
 | [围棋](https://qiuizi.github.io/CEL/play/?game=go) | **KataGo**：人机、行棋方胜率、访问数和预计领先 | 9／13／19 路、内置人机、候选落点和终局面积计分 |
 
 五子棋和围棋的网页版内置分析显示**启发分**，不是胜率。公开网页不预装 Rapfi 或 KataGo；[引擎配置](docs/engine-setup.md)列出了各自所需的程序、模型和设置位置。

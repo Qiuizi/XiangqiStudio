@@ -16,7 +16,7 @@
    pnpm tauri dev
    ```
 
-3. 根据棋种打开[引擎配置指南](engine-setup.md#桌面版)。Rapfi 和 KataGo 需要另外下载；KataGo 还需要模型与分析配置。
+3. 按[引擎配置指南](engine-setup.md#桌面版)连接官方原生引擎。Stockfish、Rapfi 和 KataGo 需另下载；KataGo 还需网络和分析配置。中国象棋附历史版 Pikafish，建议改用与权重匹配的最新官方包。
 
 只想改前端或本机预览网页时，安装依赖后运行 `pnpm dev`，不必先装原生引擎。需要自行打包时，用 `pnpm tauri build`；这不会向 GitHub 上传发行包。
 

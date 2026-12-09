@@ -303,16 +303,29 @@ export const useGameStore = defineStore('game', () => {
 
       await listen<boolean>('engine-ready', async () => {
         console.log('[AI Flow] Engine readyok confirmed -> engine-ready received');
-        isEngineReady.value = true;
+        await engineSettings.fetchEngineStatus();
+        if (!engineSettings.isEngineReady) return;
+        await engineSettings.applySettings();
+        isEngineReady.value = engineSettings.isEngineReady;
         isEngineError.value = false;
         engineErrorMsg.value = null;
         engineStatusText.value = '就绪';
-        await engineSettings.fetchEngineStatus();
         checkAiTurn();
       });
 
       await listen<string>('engine-status', (e) => {
-        if (e.payload === 'stopped') {
+        if (e.payload === 'starting') {
+          isEngineReady.value = false;
+          isAiThinking.value = false;
+          isAnalyzing.value = false;
+          clearAiWatchdog();
+          clearAnalysisWatchdog();
+          currentSearchId.value = 0;
+          activeAiSearchId.value = null;
+          activeAnalysisFen.value = null;
+          updateAiArrow(null, true);
+          engineStatusText.value = '启动皮卡鱼...';
+        } else if (e.payload === 'stopped') {
           isEngineReady.value = false;
           isAiThinking.value = false;
           isAnalyzing.value = false;
@@ -463,10 +476,10 @@ export const useGameStore = defineStore('game', () => {
 
       // Start engine process
       engineStatusText.value = '启动皮卡鱼...';
-      await invoke('start_engine', {});
+      if (!await engineSettings.startPreferredEngine()) throw new Error(engineSettings.lastError || '启动皮卡鱼失败');
     } catch (err: any) {
       console.warn('Init engine error:', err);
-      engineStatusText.value = '单机模式 (未加载引擎)';
+      engineStatusText.value = engineSettings.lastError || '单机模式 (未加载引擎)';
     }
   }
 
