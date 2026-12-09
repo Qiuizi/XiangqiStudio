@@ -20,11 +20,11 @@ async function run() {
       await toggle.click();
       if (process.env.EXPECT_BASELINE === 'yes') {
         assert.equal(await page.locator('.arrow-layer-svg').count(), 0);
-        console.log('Published baseline reproduced: clicked “走法指引” without native engine; no arrow was rendered.');
+        console.log('Previous release reproduced: clicked “走法指引” without native engine; no arrow was rendered.');
         await page.close();
         return;
       }
-      await guide.waitFor();
+      await page.locator('[data-move-guide=local]').waitFor();
       assert.match(await page.getByRole('status').filter({ hasText: '本地指引' }).innerText(), /合法示例/);
       assert.equal(await guide.evaluate(e => {
         const r = e.getBoundingClientRect();
