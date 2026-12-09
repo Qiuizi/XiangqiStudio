@@ -6,7 +6,7 @@
 
 引擎使用上游 Stockfish.js 19.0.1 Lite Single 的原始 WebAssembly 构建。具体出处、校验值、GPLv3 与对应源代码见 [引擎告知](../public/engines/stockfish-19-lite-single/SOURCE.txt)。Chromium 可用命令：
 
-`PREVIEW_URL=http://127.0.0.1:4173/XiangqiStudio/play/ node tools/verify-western-stockfish-web.cjs`
+`PREVIEW_URL=http://127.0.0.1:4173/CEL/play/ node tools/verify-western-stockfish-web.cjs`
 
 ## 桌面原生 Stockfish（可选）
 

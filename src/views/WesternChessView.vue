@@ -386,7 +386,7 @@ function downloadPgn() {
   const url = URL.createObjectURL(new Blob([exportPgn(game.value, claimedDraw.value)], { type: 'application/x-chess-pgn' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'xiangqistudio-chess.pgn';
+  link.download = 'cel-chess.pgn';
   document.body.appendChild(link);
   link.click();
   link.remove();

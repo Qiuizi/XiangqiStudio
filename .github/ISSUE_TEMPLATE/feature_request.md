@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an improvement to Xiangqi Studio
+about: Suggest an improvement to CEL
 title: "[Feature]: "
 labels: enhancement
 assignees: ''

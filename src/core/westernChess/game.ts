@@ -86,7 +86,7 @@ export function drawClaimOptions(game: Chess, history = game.history({ verbose: 
 export function exportPgn(game: Chess, claimedDraw?: DrawClaim | null): string {
   const outcome = claimedDraw ? { draw: claimedDraw } : chessOutcome(game);
   const result = !outcome ? '*' : 'winner' in outcome ? (outcome.winner === 'w' ? '1-0' : '0-1') : '1/2-1/2';
-  game.setHeader('Event', 'XiangqiStudio · Western Chess');
+  game.setHeader('Event', 'CEL · Western Chess');
   game.setHeader('Result', result);
   return game.pgn({ newline: '\n', maxWidth: 80 });
 }

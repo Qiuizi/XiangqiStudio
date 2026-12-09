@@ -20,7 +20,7 @@ async function run(){
       const localWidth=async(selector)=>{const r=await p.locator(selector).boundingBox();assert(r.width>=260&&r.x>=-1&&r.x+r.width<=width+1,JSON.stringify({width,r,selector}));return r;};
       const square=async()=>{const r=await localWidth('.stone-view .board');assert(Math.abs(r.width-r.height)<.05,JSON.stringify(r));};
       const shot=async(name)=>{if(screenshots&&width===1360){await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:path.join(screenshots,name+'.png'),animations:'disabled'});}};
-      await shot('00 宣纸棋馆大厅');
+      await shot('00 CEL 大厅');
       await game('中国象棋');await p.locator('.board-stage').waitFor();await p.waitForTimeout(150);
       await localWidth('.board-stage');await shot('01 中国象棋');
       await game('国际象棋');const w=await localWidth('.chessboard');assert(Math.abs(w.width-w.height)<.05);

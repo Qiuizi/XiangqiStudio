@@ -1,7 +1,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const assert=require('assert/strict');
 const path=require('path');const out=process.env.SCREENSHOT_DIR;
-const base=process.env.SITE_PREVIEW_URL || 'http://127.0.0.1:4189/XiangqiStudio/';
+const base=process.env.SITE_PREVIEW_URL || 'http://127.0.0.1:4189/CEL/';
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 for(const [width,height] of [[1360,900],[390,844],[320,740]]){
   const p=await b.newPage({viewport:{width,height},deviceScaleFactor: width===1360?1.68:1});
