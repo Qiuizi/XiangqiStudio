@@ -48,6 +48,15 @@ async function run() {
       await page.getByRole('button', { name: '清除分析', exact:true }).click();
       assert.equal(await lines.count(), 0);
       assert.equal(await arrow.count(), 0);
+      await page.getByRole('button', { name: '重新开局', exact:true }).click();
+      await page.getByRole('button', { name: '人机对弈（内置）', exact:true }).click();
+      await page.getByRole('button', { name: '确定开始', exact:true }).click();
+      await stage.click({ position: point(0,3) });
+      await stage.click({ position: point(0,4) });
+      await page.getByText('第 2 回合', {exact:true}).waitFor({timeout:8000});
+      assert.match(await page.locator('.player-card.is-active-turn').innerText(), /红方.*行棋中/s);
+      await page.getByRole('button', { name: '悔棋', exact:true }).click();
+      await page.getByText('第 1 回合', {exact:true}).waitFor();
       assert.deepEqual(errors, []);
       console.log(`${width}px browser: live Worker, real depth and PVs, switching candidate arrows, stale result clearing, reanalysis and explicit clear passed`);
       await page.close();

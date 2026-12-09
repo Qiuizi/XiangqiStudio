@@ -2,7 +2,7 @@
 
 | 棋种 | GitHub Pages / 手机浏览器 | 新版桌面源码 |
 | --- | --- | --- |
-| 中国象棋 | 点「AI 分析 → 开始分析」。Web Worker 用本应用棋规做有预算的多层搜索，显示候选、分数、深度、后续走法与棋盘箭头；不是 Pikafish。 | 原生 Pikafish。齿轮 → 中国象棋「引擎设置」可配置或重启。 |
+| 中国象棋 | 点「AI 分析 → 开始分析」。Web Worker 用本应用棋规做有预算的多层搜索，显示候选、分数、深度、后续走法与棋盘箭头；不是 Pikafish，也可在「开局设置」中选作人机对手。 | 原生 Pikafish。齿轮 → 中国象棋「引擎设置」可配置或重启。 |
 | 国际象棋 | 点「分析局面」。真正的 [Stockfish.js 19.0.1 Lite WASM](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1)，首次调用从本站加载约 1.9 MB 的资源，可同屏或人机，不需要 API Key。 | 同样可以用内置 WASM；也支持填写原生 Stockfish 路径用于人机走棋。 |
 | 五子棋 | 点「分析局面」给出内置搜索的候选排序，数字是启发分。公网站点没预装约 40 MB 的 Rapfi 网页数据。 | 从[官方 Rapfi Releases](https://github.com/dotb1ue/rapfi/releases/latest)下载适合系统的安装包，完整解压；在「引擎 → Rapfi」填写程序的绝对路径。它可选人机或返回一个推荐点，Piskvork 路径不编造胜率。 |
 | 围棋 | 点「分析局面」给出候选落子和启发分，不显示伪造胜率。 | 下载 [KataGo 官方发布包](https://github.com/lightvector/KataGo/releases/tag/v1.18.1)（仅 CPU 可选 Eigen 版）和[模型](https://katagotraining.org/networks/)，填写程序、模型（.bin.gz 或 .txt.gz）、分析配置（解压包中的 analysis_example.cfg）。可运行人机，或用 JSON Analysis API 返回当前行棋方的胜率、访问数和预计领先。 |

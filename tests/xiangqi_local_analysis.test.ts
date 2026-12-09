@@ -54,6 +54,7 @@ describe('Xiangqi browser search', () => {
         this.onmessage?.({ data: { id: this.request.id, phase: 'done', result } });
       }
     }
+    vi.stubGlobal('window', {});
     vi.stubGlobal('Worker', FakeWorker);
     setActivePinia(createPinia());
     const store = useGameStore();

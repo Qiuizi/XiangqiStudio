@@ -103,6 +103,7 @@ onBeforeUnmount(() => gameStore.cancelBrowserPositionAnalysis());
 onMounted(() => {
   // If engine is not initialized yet, trigger initialization
   gameStore.initEngine();
+  gameStore.resumeBrowserOpponent();
 });
 </script>
 

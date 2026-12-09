@@ -3,12 +3,12 @@
     <div class="players-section">
       <div class="player-card" :class="{ 'is-active-turn': gameStore.activeColor === 'red' }">
         <span class="player-dot red-dot" aria-hidden="true"></span>
-        <span class="player-name">{{ gameStore.gameMode !== 'pve' ? '红方' : gameStore.playerSide === 'red' ? '玩家 · 红方' : '皮卡鱼 · 红方' }}</span>
+        <span class="player-name">{{ gameStore.gameMode !== 'pve' ? '红方' : gameStore.playerSide === 'red' ? '玩家 · 红方' : (gameStore.isBrowserAnalysis ? '电脑 · 红方' : '皮卡鱼 · 红方') }}</span>
         <span v-if="gameStore.activeColor === 'red'" class="turn-indicator">{{ gameStore.isAiThinking ? '计算中' : '行棋中' }}</span>
       </div>
       <div class="player-card" :class="{ 'is-active-turn': gameStore.activeColor === 'black' }">
         <span class="player-dot" aria-hidden="true"></span>
-        <span class="player-name">{{ gameStore.gameMode !== 'pve' ? '黑方' : gameStore.playerSide === 'black' ? '玩家 · 黑方' : '皮卡鱼 · 黑方' }}</span>
+        <span class="player-name">{{ gameStore.gameMode !== 'pve' ? '黑方' : gameStore.playerSide === 'black' ? '玩家 · 黑方' : (gameStore.isBrowserAnalysis ? '电脑 · 黑方' : '皮卡鱼 · 黑方') }}</span>
         <span v-if="gameStore.activeColor === 'black'" class="turn-indicator">{{ gameStore.isAiThinking ? '计算中' : '行棋中' }}</span>
       </div>
     </div>
@@ -109,7 +109,7 @@
                 :class="{ selected: selectedMode === 'pve' }" 
                 @click="selectedMode = 'pve'"
               >
-                人机对弈 (Pikafish)
+                人机对弈（{{ gameStore.isBrowserAnalysis ? '内置' : 'Pikafish' }}）
               </button>
               <button 
                 class="option-chip" 
@@ -141,7 +141,7 @@
             </div>
           </div>
 
-          <div v-if="selectedMode === 'pve'" class="setting-group">
+          <div v-if="selectedMode === 'pve' && !gameStore.isBrowserAnalysis" class="setting-group">
             <label>皮卡鱼思考时间</label>
             <div class="select-row">
               <button 
