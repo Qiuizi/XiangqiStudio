@@ -23,10 +23,9 @@
           <div class="header-title-row">
             <div class="title-with-icon">
               <FlaskConical :size="18" class="header-icon" />
-              <h3>残局推演与研究</h3>
+              <h3>残局</h3>
             </div>
           </div>
-          <p class="panel-desc">支持双方手动推演、人机残局对抗及自由摆棋构建。</p>
 
           <div class="submode-tabs">
             <button 
@@ -1189,4 +1188,7 @@ onUnmounted(() => {
   .study-board-area{flex:none;height:clamp(350px,calc(100vw * 1.1),620px);width:100%}
   .study-tools-panel{width:100%;height:auto;overflow:visible}
 }
+
+/* Let the board and the tool panel remain separate surfaces. */
+.panel-card { background: #26312a; box-shadow: none; border-color: #405146; }
 </style>

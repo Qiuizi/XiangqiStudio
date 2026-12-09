@@ -1,71 +1,28 @@
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: dark;
-  color: #f3ebd7;
-  background-color: #111d19;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: radial-gradient(circle at 50% 42%, #1b2b25 0%, #101b18 55%, #0c1412 100%);
-}
-
-#app {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-/* Custom Antique Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: rgba(13, 24, 20, 0.6);
-}
-
-::-webkit-scrollbar-thumb {
-  background: #3b5649;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #587968;
-}
-
-button {
-  font-family: inherit;
-}
-
-button:focus-visible, [role="button"]:focus-visible {
-  outline: 2px solid #a9cfba;
-  outline-offset: 3px;
-}
-
-/* 宣纸棋馆 · shared tokens. Existing auxiliary analysis views retain their dark surfaces. */
-:root {
-  --paper: #f5eee0;
-  --paper-ink: #2c2119;
-  --paper-muted: #6c5a49;
-  --paper-line: #cdbda4;
-  --paper-wash: #eee2cc;
-  --paper-accent: #97362c;
+  --paper: #f2efe7;
+  --paper-surface: #fcfaf5;
+  --paper-ink: #202521;
+  --paper-muted: #555d54;
+  --paper-line: #d9d5c9;
+  --paper-wash: #e5e9df;
+  --paper-accent: #365b4b;
   --paper-wood: #eac58b;
+  --ui-font: "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
   --paper-serif: "Noto Serif CJK SC", "Songti SC", SimSun, serif;
+  --section-title: 650 clamp(26px, 3.1vw, 38px)/1.16 var(--ui-font);
+  color: var(--paper-ink); background: var(--paper); color-scheme: light;
+  font: 400 15px/1.55 var(--ui-font);
+  font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased;
 }
+
+html, body, #app { width: 100%; height: 100%; margin: 0; }
+body { overflow: hidden; }
+#app { display: flex; flex-direction: column; }
+button, select, input, textarea { font-family: inherit; }
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid #537a69; outline-offset: 3px;
+}
+.analysis-surface, .settings-modal-card, .modal-card { color-scheme: dark; color: #f3ebd7; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #9aa298; border-radius: 5px; }

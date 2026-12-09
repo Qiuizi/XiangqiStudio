@@ -94,28 +94,21 @@ onMounted(() => {
 }
 
 .xiangqi-subnav {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--paper-line);
-  padding: 3px 12px;
+  display: flex; gap: 7px; justify-content: flex-end;
+  padding: 6px max(24px, calc((100vw - 1160px) / 2));
+  border-bottom: 1px solid var(--paper-line); background: var(--paper-surface);
 }
 .xiangqi-subnav button {
-  color: var(--paper-muted);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  min-width: 64px;
-  padding: 3px 12px;
-  cursor: pointer;
+  color: var(--paper-muted); background: none; border: 0; min-height: 30px;
+  border-radius: 5px; min-width: 52px; padding: 0 9px; font-size: 13px; cursor: pointer;
 }
-.xiangqi-subnav button[aria-current="page"] {
-  color: var(--paper-accent);
-  background: var(--paper-wash);
-  border-color: var(--paper-line);
+.xiangqi-subnav button:hover { color: var(--paper-ink); }
+.xiangqi-subnav button[aria-current="page"] { background: var(--paper-wash); color: var(--paper-accent); font-weight: 650; }
+@media (max-width:720px) {
+  .xiangqi-subnav { justify-content: flex-start; padding-inline: 16px; }
+  .xiangqi-subnav button { min-height: 36px; }
 }
-.analysis-surface { background: #192a23; }
+.analysis-surface { background: var(--paper); }
 .app-body {
   flex: 1;
   display: flex;
