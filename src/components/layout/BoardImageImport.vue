@@ -6,7 +6,7 @@
       <label v-if="kind === 'go'">路数 <select v-model.number="size"><option>9</option><option>13</option><option>19</option></select></label>
       <label>先走 <select v-model="turn"><option value="dark">黑方</option><option value="light">{{ kind === 'xiangqi' ? '红方' : '白方' }}</option></select></label>
     </div>
-    <p class="explain">图片只在本机处理。优先使用清晰的棋盘截图；识别后请逐格核对。只导入局面，不恢复走棋历史。</p>
+    <p class="explain">图片只在本机处理。识图目前是预览功能，优先支持 CEL 的清晰截图；其他主题和实拍图可能只能手动录入。只导入局面，不恢复走棋历史。</p>
     <label class="upload">选择棋盘图片 <input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" @change="accept"/></label>
     <div v-if="url" class="layout">
       <div>
@@ -20,7 +20,7 @@
       </div>
       <div v-if="cells.length">
         <div class="options"><label>修正为 <select v-model="brush"><option value="">空位</option><option v-for="[id,name] of pieces" :key="id" :value="id">{{name}}</option></select></label>
-          <button type="button" @click="rotate">旋转 180°</button></div>
+          <button type="button" @click="rotate">旋转 180°</button><button type="button" @click="clearPreview">清空并手动录入</button></div>
         <p class="explain">{{ uncertain ? '有 '+uncertain+' 格待核对（黄框）。选好棋子后点对应格修正。' : '没有标为存疑的格子；仍请对照原图检查。' }}</p>
         <div class="cells" role="group" aria-label="识别结果" :style="{gridTemplateColumns:'repeat('+cells[0].length+', minmax(0,1fr))'}">
           <button v-for="(cell,i) in flat" :key="i" type="button" :class="{suspect:cell.uncertain, light:cell.piece === 'white' || (!!cell.piece && /^[A-Z]$/.test(cell.piece))}"
@@ -141,10 +141,16 @@ async function scan(){
     }
     const result=recognizeBoardImage(pixels.value,{game:kind.value,size:kind.value==='go'?size.value:undefined,templates,
       corners:byPixels.length===4?[byPixels[0],byPixels[1],byPixels[2],byPixels[3]]:undefined});
+    const expected=kind.value==='western'||kind.value==='xiangqi';
+    const ready=result.cells.flat().filter(c=>c.piece&&!c.uncertain).length;
+    if(expected&&ready<2){
+      error.value='这张图的棋子样式未能可靠识别。可以在预览手动录入，或改用 CEL 棋盘截图。';
+    }
     cells.value=result.cells.map(row=>row.map(cell=>kind.value==='xiangqi'&&cell.uncertain?{...cell,piece:null}:cell));
   }catch(e){if(id===generation)error.value=e instanceof Error?e.message:'暂时无法识别这张图片。';}
   finally{if(id===generation)busy.value=false;}
 }
+function clearPreview(){cells.value=cells.value.map(row=>row.map(()=>({piece:null,uncertain:false})));verified.value=false;error.value='';}
 function rotate(){cells.value=[...cells.value].reverse().map(row=>[...row].reverse());verified.value=false;}
 function edit(i:number){
   const width=cells.value[0].length;cells.value[Math.floor(i/width)][i%width]={piece:brush.value||null,uncertain:false};verified.value=false;

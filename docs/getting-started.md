@@ -4,7 +4,7 @@
 
 ## 从源码运行桌面版
 
-当前五棋种版未发布新的 Windows 安装包。下列步骤启动的是仓库源码，不是历史发行包。
+可以直接[下载 CEL 1.1.0 Windows 安装包](https://github.com/Qiuizi/CEL/releases/tag/v1.1.0)。下列步骤用于从源码运行。
 
 1. 安装 **Node.js 24**、**pnpm 11.9.0**，并按 [Tauri 2 的平台要求](https://v2.tauri.app/start/prerequisites/#windows)配置 Rust 和构建工具。Windows 需要 MSVC C++ 构建工具与 WebView2。
 2. 在 PowerShell 或终端运行：
@@ -30,7 +30,7 @@
 
 ## 我已经装了 Xiangqi Studio
 
-[历史发行版 v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 是原来的中国象棋程序，不会因为仓库改名而自动升级成 CEL 五棋种版。已安装的旧版可以继续使用；新版用网页试玩，或按以上步骤从源码启动。
+[历史发行版 v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 是原来的中国象棋程序，不会因为仓库改名而自动升级成 CEL 五棋种版。已安装的旧版可以继续使用；新版可手动下载，不提供自动迁移承诺。
 
 ## 从截图继续对弈
 

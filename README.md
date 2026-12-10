@@ -3,7 +3,7 @@
   <h1>CEL · Chess Engine Lab</h1>
   <p><strong>本地运行的多棋种 AI 引擎桌面软件。</strong></p>
   <p>
-    <a href="docs/getting-started.md#从源码运行桌面版"><strong>运行桌面版</strong></a> ·
+    <a href="https://github.com/Qiuizi/CEL/releases/tag/v1.1.0"><strong>下载 Windows 版</strong></a> ·
     <a href="docs/engine-setup.md#桌面版">引擎配置</a> ·
     <a href="https://qiuizi.github.io/CEL/">项目官网</a> ·
     <a href="https://qiuizi.github.io/CEL/play/">网页试玩</a>
@@ -13,6 +13,8 @@
 **CEL** 是开源桌面软件，把中国象棋、国际象棋、五子棋、围棋和黑白棋的主流高水平 AI 引擎接入同一个工作台。在本机接入 Pikafish、Stockfish、Rapfi、KataGo 或 Egaroucid，按棋种选择人机对弈或局面分析。网页是免安装试玩，不等同于桌面引擎版。
 
 五种棋都可以看局势走势。点图上的一步即可回看，返回当前对局后继续下棋。
+
+Windows 版还可从图片导入当前局面。识图是预览功能，优先支持 CEL 棋盘截图，第三方主题或实拍图可能需要手动录入。
 
 ## 桌面引擎
 
@@ -30,9 +32,9 @@
 
 ## 选择版本
 
-- **用原生引擎：** 按[桌面启动指南](docs/getting-started.md#从源码运行桌面版)克隆并运行当前源码，再[配置引擎](docs/engine-setup.md#桌面版)。
+- **Windows 安装版：** [下载 CEL 1.1.0](https://github.com/Qiuizi/CEL/releases/tag/v1.1.0)，在「设置 → 引擎」接入官方完整版。不需要编译项目。
 - **先试玩：** 打开[网页棋馆](https://qiuizi.github.io/CEL/play/)，无需安装或登录。
-- **找旧安装包：** [Windows v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 以 Xiangqi Studio 名称发布，只含旧版中国象棋。五棋种版目前没有新的安装包。
+- **找旧安装包：** [Windows v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 以 Xiangqi Studio 名称发布，只含旧版中国象棋。
 
 ## 网页试玩界面
 

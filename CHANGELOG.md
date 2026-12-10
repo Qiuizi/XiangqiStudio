@@ -1,6 +1,6 @@
 # 变更记录
 
-## 当前主分支（未发布新版安装包）
+## [1.1.0](https://github.com/Qiuizi/CEL/releases/tag/v1.1.0) · 2026-12-10
 
 - **CEL 品牌**：Xiangqi Studio 项目更名为 CEL（Chess Engine Lab），仓库和官网切换到新地址。
 - **五棋种**：新增国际象棋、五子棋、围棋、黑白棋；保留中国象棋对局、复盘和残局研究。
