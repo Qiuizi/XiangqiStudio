@@ -78,6 +78,12 @@ export const useGameStore = defineStore('game', () => {
   const engineName = ref('Pikafish NNUE');
   const engineStatusText = ref('未就绪');
   const autoAnalysis = ref(false);
+  const liveTrendEnabled = ref(false);
+  const liveTrendPending = ref(false);
+  let liveTrendTimer: ReturnType<typeof setTimeout> | undefined;
+  let liveTrendTimeout: ReturnType<typeof setTimeout> | undefined;
+  let liveTrendFen: string | null = null;
+  const liveTrendAttempted = new Set<string>();
   const isBrowserAnalysis = typeof window !== 'undefined' && !isTauri();
   const browserAnalysisStatus = ref('');
   const analysisEngineName = computed(() => isBrowserAnalysis ? '浏览器内置分析' : engineName.value);
@@ -131,9 +137,11 @@ export const useGameStore = defineStore('game', () => {
   const currentStep = ref<number>(0);
   const trendInitialFen = ref(INITIAL_FEN);
   const trendSamples = ref(new Map<string, XiangqiScoreSample>());
-  let trendSearch: { id: number; fen: string } | null = null;
+  let trendSearch: { id: number; fen: string; trendOnly: boolean } | null = null;
   function resetTrend(fen:string){
     trendSamples.value.clear();
+    liveTrendAttempted.clear();
+    cancelLiveTrend();
     trendInitialFen.value=fen;
     trendSearch=null;
   }
@@ -235,6 +243,7 @@ export const useGameStore = defineStore('game', () => {
     moveGuideStatus.value = moveGuide.value
       ? `${analysisEngineName.value}推荐：${moveGuide.value.notation}`
       : error || '引擎没有返回当前局面的合法建议。';
+    scheduleLiveTrend();
   }
 
   function cancelMoveGuide() {
@@ -260,6 +269,7 @@ export const useGameStore = defineStore('game', () => {
       cancelMoveGuide();
       return;
     }
+    cancelLiveTrend();
     moveGuideEnabled.value = true;
     moveGuideFen = currentFen.value;
     moveGuideStatus.value = `${analysisEngineName.value}正在计算推荐走法…`;
@@ -483,6 +493,7 @@ export const useGameStore = defineStore('game', () => {
             payload.search_id===currentSearchId.value && trendSearch && trendSearch.id===payload.search_id ? trendSearch.fen : null;
           if(fen)recordTrend(fen,payload.score_cp,payload.score_mate,payload.depth,engineName.value||'Pikafish');
         }
+        if(trendSearch && trendSearch.id===payload.search_id && trendSearch.trendOnly)return;
 
         if (!currentSearchId.value || (payload.search_id && payload.search_id !== currentSearchId.value)) {
           return;
@@ -596,6 +607,11 @@ export const useGameStore = defineStore('game', () => {
           return;
         }
 
+        if(trendSearch?.id===search_id && trendSearch.trendOnly){
+          if(currentSearchId.value===search_id)finishLiveTrend();
+          return;
+        }
+
         // Live analysis candidate move
         if (!currentSearchId.value || (search_id && search_id !== currentSearchId.value)) {
           return;
@@ -669,11 +685,13 @@ export const useGameStore = defineStore('game', () => {
     updateAiArrow(lines[selectedMultiPv.value - 1]?.pv[0] ?? main.pv[0], true);
   }
 
-  function startBrowserAnalysis(fen: string, playMove = false, guide = false) {
-    cancelBrowserPositionAnalysis();
+  function startBrowserAnalysis(fen: string, playMove = false, guide = false, trendOnly = false) {
+    if(trendOnly) releaseBrowserWorker();
+    else cancelBrowserPositionAnalysis();
     const validation = validatePositionBeforeEngine(fen);
     if (!validation.valid) {
       const message = `无法分析当前局面：${validation.reason}`;
+      if(trendOnly){finishLiveTrend();return;}
       browserAnalysisStatus.value = message;
       if (playMove) handleAiFailure(message);
       return;
@@ -681,35 +699,38 @@ export const useGameStore = defineStore('game', () => {
 
     const id = browserAnalysisRequest;
     if (guide) guideSearchId = id;
-    else activeAnalysisFen.value = fen;
+    else if(!trendOnly) activeAnalysisFen.value = fen;
     isAiThinking.value = playMove;
-    isAnalyzing.value = !playMove && !guide;
-    isStudyAnalyzing.value = !playMove && !guide && gameMode.value === 'study' && studySubMode.value === 'manual';
+    isAnalyzing.value = !playMove && !guide && !trendOnly;
+    isStudyAnalyzing.value = !playMove && !guide && !trendOnly && gameMode.value === 'study' && studySubMode.value === 'manual';
     if (playMove) {
       isEngineError.value = false;
       engineErrorMsg.value = null;
     }
-    browserAnalysisStatus.value = '正在本机搜索…';
+    if(!trendOnly) browserAnalysisStatus.value = '正在本机搜索…';
     const fail = (message: string) => {
       if (id !== browserAnalysisRequest) return;
       releaseBrowserWorker();
       isAnalyzing.value = false;
       isStudyAnalyzing.value = false;
-      browserAnalysisStatus.value = message;
+      if(!trendOnly) browserAnalysisStatus.value = message;
       if (playMove) handleAiFailure(message);
       if (guide) finishMoveGuide(undefined, message);
+      if (trendOnly) finishLiveTrend();
     };
     try {
       browserAnalysisWorker = new Worker(new URL('../core/chess/localAnalysis.worker.ts', import.meta.url), { type: 'module' });
       browserAnalysisWorker.onmessage = ({ data }: MessageEvent<LocalAnalysisResponse>) => {
-        if (id !== browserAnalysisRequest || data.id !== id || currentFen.value !== fen) return;
+        if (id !== browserAnalysisRequest || data.id !== id || (trendOnly ? !trendFrames.value.includes(fen) : currentFen.value !== fen)) return;
         if (data.phase === 'error') {
           fail('浏览器分析未能完成，请重试。');
           return;
         }
-        if(data.phase==='done'){
-          const main=data.result.lines[0];
-          if(main)recordTrend(fen,main.scoreCp,main.scoreMate,data.result.depth,'网页分析');
+        const main=data.result.lines[0];
+        if(main)recordTrend(fen,main.scoreCp,main.scoreMate,data.result.depth,'网页分析');
+        if (trendOnly) {
+          if (data.phase==='done'){releaseBrowserWorker();finishLiveTrend();}
+          return;
         }
         if (guide) {
           if (data.phase === 'done') {
@@ -740,7 +761,7 @@ export const useGameStore = defineStore('game', () => {
       browserAnalysisWorker.onerror = () => fail('无法启动浏览器分析，请刷新或换用支持 Web Worker 的浏览器。');
       browserAnalysisTimeout = setTimeout(() => fail('浏览器分析超时，可点击重新分析。'), 5000);
       const settings = useEngineSettingsStore();
-      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: settings.multiPv } } satisfies LocalAnalysisRequest);
+      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: trendOnly ? 1 : settings.multiPv } } satisfies LocalAnalysisRequest);
     } catch {
       fail('当前浏览器不支持本地分析，请刷新或更换浏览器。');
     }
@@ -753,20 +774,80 @@ export const useGameStore = defineStore('game', () => {
   });
 
   // Trigger search on current board position
-  async function triggerAnalysis(isAiMoveRequest: boolean = false) {
+  // Low-latency scoring never controls the board or displaces an opponent,
+  // manual analysis, or hint. Fill still-valid earlier positions while idle.
+  function cancelLiveTrend(){
+    clearTimeout(liveTrendTimer);
+    clearTimeout(liveTrendTimeout);
+    if(liveTrendFen!==null){
+      if(isBrowserAnalysis)releaseBrowserWorker();
+      else if(trendSearch?.trendOnly && currentSearchId.value===trendSearch.id){
+        currentSearchId.value=0;
+        void queueNativeCommand(()=>invoke('stop_search')).catch(()=>{});
+      }
+    }
+    liveTrendFen=null;
+    liveTrendPending.value=false;
+  }
+  function finishLiveTrend(){
+    if(liveTrendFen!==null)liveTrendAttempted.add(liveTrendFen);
+    clearTimeout(liveTrendTimeout);
+    liveTrendFen=null;
+    liveTrendPending.value=false;
+    scheduleLiveTrend();
+  }
+  function setLiveTrend(active:boolean){
+    liveTrendEnabled.value=active;
+    if(!active)cancelLiveTrend();
+  }
+  function scheduleLiveTrend(){
+    clearTimeout(liveTrendTimer);
+    if(!liveTrendEnabled.value || (!isBrowserAnalysis&&!isEngineReady.value) ||
+      isAiThinking.value || isAnalyzing.value || guideSearchId!==null ||
+      gameMode.value==='study' || gameMode.value==='replay')return;
+    if(liveTrendFen!==null)return;
+    liveTrendTimer=setTimeout(()=>{
+      if(!liveTrendEnabled.value||isAiThinking.value||isAnalyzing.value||guideSearchId!==null)return;
+      const frames=trendFrames.value;
+      for(let step=frames.length-1;step>=0;step--){
+        const fen=frames[step];
+        if(trendSamples.value.has(fen)||liveTrendAttempted.has(fen)||
+          (step===frames.length-1&&board.value.isGameOver().isOver))continue;
+        liveTrendFen=fen;
+        liveTrendPending.value=step===frames.length-1;
+        liveTrendTimeout=setTimeout(()=>{
+          liveTrendAttempted.add(fen);
+          cancelLiveTrend();
+          scheduleLiveTrend();
+        },5500);
+        void triggerAnalysis(false,fen);
+        break;
+      }
+    },55);
+  }
+  watch([boardVersion,isEngineReady,liveTrendEnabled,isAiThinking,isAnalyzing,moveGuideEnabled,gameMode], ()=>{
+    if(liveTrendFen!==null && (isAiThinking.value||isAnalyzing.value||liveTrendFen!==currentFen.value))cancelLiveTrend();
+    scheduleLiveTrend();
+  }, {flush:'post'});
+
+  // Trigger search on current board position (or explicitly requested graph frame).
+  async function triggerAnalysis(isAiMoveRequest: boolean = false, trendFen?:string) {
+    const trendOnly=trendFen!==undefined;
+    if(!trendOnly)cancelLiveTrend();
     if (guideSearchId !== null) {
       if (!isAiMoveRequest) return;
       cancelMoveGuide();
     }
-    const fen = board.value.getFen();
+    const fen = trendFen??board.value.getFen();
     if (isBrowserAnalysis) {
-      if (!isAiThinking.value) startBrowserAnalysis(fen, isAiMoveRequest);
+      if (!isAiThinking.value) startBrowserAnalysis(fen, isAiMoveRequest, false, trendOnly);
       return;
     }
 
     // 0. Safety Boundary: Validate position before sending to Pikafish
     const validation = validatePositionBeforeEngine(fen);
     if (!validation.valid) {
+      if(trendOnly){finishLiveTrend();return;}
       console.warn('[Pikafish Safety] Refused invalid position:', validation.reason);
       isAnalyzing.value = false;
       isStudyAnalyzing.value = false;
@@ -799,7 +880,7 @@ export const useGameStore = defineStore('game', () => {
       isEngineError.value = false;
       engineErrorMsg.value = null;
       engineStatusText.value = '皮卡鱼思考中...';
-    } else {
+    } else if (!trendOnly) {
       isAnalyzing.value = true;
       isEngineError.value = false;
       engineErrorMsg.value = null;
@@ -814,6 +895,9 @@ export const useGameStore = defineStore('game', () => {
 
       if (isAiMoveRequest) {
         ({ searchType, limitValue, expectedTimeMs } = matchSearchLimits(engineSettings));
+      } else if(trendOnly){
+        searchType='movetime';
+        limitValue=600;
       } else {
         searchType = engineSettings.analysisSearchType;
         if (searchType === 'infinite') limitValue = null;
@@ -826,13 +910,15 @@ export const useGameStore = defineStore('game', () => {
       // BEFORE invoke starts and BEFORE Pikafish begins streaming events!
       searchId = ++frontendSearchSeq;
       currentSearchId.value = searchId;
-      trendSearch = {id:searchId,fen};
-      engineInfo.value.depth = 0;
-      engineInfo.value.seldepth = undefined;
-      engineInfo.value.nodes = 0;
-      engineInfo.value.nps = 0;
-      engineInfo.value.timeMs = 0;
-      engineInfo.value.multipvLines = [];
+      trendSearch = {id:searchId,fen,trendOnly};
+      if(!trendOnly){
+        engineInfo.value.depth = 0;
+        engineInfo.value.seldepth = undefined;
+        engineInfo.value.nodes = 0;
+        engineInfo.value.nps = 0;
+        engineInfo.value.timeMs = 0;
+        engineInfo.value.multipvLines = [];
+      }
 
       if (isAiMoveRequest) {
         updateAiArrow(null, true);
@@ -847,7 +933,7 @@ export const useGameStore = defineStore('game', () => {
             handleAiFailure('AI 思考超时，未收到引擎走法');
           }
         }, timeoutMs);
-      } else {
+      } else if (!trendOnly) {
         activeAnalysisFen.value = fen;
         updateAiArrow(null, true);
 
@@ -874,7 +960,7 @@ export const useGameStore = defineStore('game', () => {
 
       console.log(`[AI Flow] invoke search_position: searchId=${searchId}, isAiMove=${isAiMoveRequest}, type=${searchType}, limit=${limitValue}, FEN='${fen}'`);
       await queueNativeCommand(async () => {
-        if (currentSearchId.value !== searchId || currentFen.value !== fen) return;
+        if (currentSearchId.value !== searchId || (trendOnly ? !trendFrames.value.includes(fen) : currentFen.value !== fen)) return;
         await invoke<number>('search_position', {
           searchId, fen, moves: [], searchType, limitValue, isAiMove: isAiMoveRequest,
         });
@@ -883,6 +969,7 @@ export const useGameStore = defineStore('game', () => {
       if (currentSearchId.value !== searchId) return;
       console.error('Search error:', err);
       clearAnalysisWatchdog();
+      if(trendOnly){finishLiveTrend();return;}
       if (isAiMoveRequest) {
         handleAiFailure(String(err));
       } else {
@@ -897,6 +984,7 @@ export const useGameStore = defineStore('game', () => {
 
   async function stopAnalysis(forceStopAi: boolean = false) {
     if (guideSearchId !== null) cancelMoveGuide();
+    cancelLiveTrend();
     if (isBrowserAnalysis) {
       if (forceStopAi || !isAiThinking.value) cancelBrowserPositionAnalysis('分析已停止。');
       return;
@@ -1434,6 +1522,8 @@ export const useGameStore = defineStore('game', () => {
     trendInitialFen,
     trendFrames,
     trendPoints,
+    setLiveTrend,
+    liveTrendPending,
     lastMove,
     selectedPos,
     legalTargets,

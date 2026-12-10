@@ -12,14 +12,12 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/';
       const dot = step=>page.locator(`[data-trend-step="${step}"]`);
       const square = name=>page.locator(`[data-square="${name}"]`);
       const analyze = page.getByRole('button',{name:'分析当前局面',exact:true});
-      assert.equal(await dot(0).count(),0);
-      await analyze.click();
+      assert.equal(await page.locator('.grid-line,.zero-line').count(),0);
       await dot(0).waitFor({timeout:14000});
       await square('e2').click(); await square('e4').click();
       await square('e7').click(); await square('e5').click();
-      await analyze.click();
       await dot(2).waitFor({timeout:14000});
-      assert.equal(await dot(1).count(),0,'unevaluated step must not get an invented dot');
+      await dot(1).waitFor({timeout:14000}); // rapid moves backfill the earlier frame
       await dot(0).click();
       const back = page.getByRole('button',{name:'返回当前对局',exact:true});
       await back.waitFor();
@@ -35,7 +33,7 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/';
       assert.equal(await dot(2).count(),0,'undo discards samples from the removed future');
       assert.equal(await dot(0).count(),1);
       await page.getByRole('button',{name:'新局',exact:true}).click();
-      assert.equal(await dot(0).count(),0,'new game clears old samples');
+      assert.equal(await dot(1).count(),0,'new game clears old samples');
       for (const id of ['f2','f3','e7','e5','g2','g4']) await square(id).click();
       await analyze.click();
       const mate = page.getByRole('button',{name:/黑方 1 步将杀/});
@@ -47,10 +45,10 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/';
       await mode.selectOption('web');
       await square('e2').click(); await square('e4').click();
       await dot(1).waitFor({timeout:14000});
-      assert.equal(await dot(0).count(),0,'bot samples the evaluated pre-move position, not the opening');
+      await dot(2).waitFor({timeout:14000}); // automatically evaluates the computer's reply
       // The app derives this dot from the real Lite UCI response, not a fallback.
       assert.deepEqual(errors,[]);
-      console.log(`${width}×${height}: actual Stockfish samples, unsampled gap, readonly preview/return, undo pruning, game reset, mate note, bot sample passed`);
+      console.log(`${width}×${height}: actual automatic Stockfish samples, rapid-step backfill, readonly preview/return, undo pruning, game reset, mate note, bot sample passed`);
       await page.close();
     }
   } finally { await browser.close(); }

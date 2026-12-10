@@ -17,6 +17,9 @@ export function newStockfishRequestId(): number {
   return request;
 }
 let request = 0;
+let nativeSlot: Promise<unknown> = Promise.resolve();
+type NativeRequest = {started:boolean; cancelled:boolean};
+const nativeRequests=new Map<number,NativeRequest>();
 
 export function searchNativeStockfish(
   executable: string,
@@ -25,14 +28,27 @@ export function searchNativeStockfish(
   requestId: number,
   onInfo: (uci: string) => void,
 ): Promise<string> {
-  const onInfoChannel = new Channel<string>(onInfo);
-  return invoke('chess_stockfish_search', {
-    executable: executable.trim().replace(/^"|"$/g, ''),
-    moves, options, requestId, onInfo: onInfoChannel,
-  });
+  // One Stockfish IPC slot. Manual analysis/opponent requests must not race
+  // the asynchronous cancellation and cleanup of a short graph search.
+  const entry:NativeRequest={started:false,cancelled:false};
+  nativeRequests.set(requestId,entry);
+  const result=nativeSlot.then(()=>{
+    if(entry.cancelled)throw new DOMException('已取消','AbortError');
+    entry.started=true;
+    const onInfoChannel = new Channel<string>(line=>{if(!entry.cancelled)onInfo(line);});
+    return invoke<string>('chess_stockfish_search', {
+      executable: executable.trim().replace(/^"|"$/g, ''),
+      moves, options, requestId, onInfo: onInfoChannel,
+    });
+  }).finally(()=>{nativeRequests.delete(requestId);});
+  nativeSlot=result.catch(()=>{});
+  return result;
 }
 export function cancelNativeStockfish(requestId: number): Promise<void> {
-  return invoke('chess_stop_stockfish', { requestId });
+  const entry=nativeRequests.get(requestId);
+  if(!entry)return Promise.resolve();
+  entry.cancelled=true;
+  return entry.started ? invoke('chess_stop_stockfish', { requestId }) : Promise.resolve();
 }
 export function finishNativeStockfish(requestId: number): Promise<void> {
   return invoke('chess_finish_stockfish_search', { requestId });

@@ -49,10 +49,33 @@ describe('native stone engine options', ()=>{
     let done!: (r:{x:number;y:number})=>void;
     invoke.mockImplementation((cmd:string)=>cmd==='rapfi_move' ? new Promise(resolve=>{done=resolve;}) : Promise.resolve());
     const p=runStoneMove({kind:'gomoku',game:newGomoku()},'rapfi',files,c.signal);
+    await vi.waitFor(()=>expect(invoke).toHaveBeenCalledTimes(1));
     const id=invoke.mock.calls[0][1].requestId;
     c.abort();
     expect(invoke).toHaveBeenLastCalledWith('rapfi_cancel',{requestId:id});
     done({x:7,y:7}); await p;
+  });
+
+  it('waits for a cancelled background slot without sending an aborted queued search', async ()=>{
+    const game={kind:'gomoku',game:newGomoku()} as const;
+    const first=new AbortController(), queued=new AbortController();
+    let finish!: (r:{x:number;y:number})=>void;
+    let calls=0;
+    invoke.mockImplementation((command:string)=>{
+      if(command==='rapfi_cancel')return Promise.resolve();
+      if(++calls===1)return new Promise(resolve=>{finish=resolve;});
+      return Promise.resolve({x:7,y:7});
+    });
+    const p=runStoneMove(game,'rapfi',files,first.signal);
+    await vi.waitFor(()=>expect(invoke).toHaveBeenCalledTimes(1));
+    const skipped=expect(runStoneMove(game,'rapfi',files,queued.signal)).rejects.toMatchObject({name:'AbortError'});
+    queued.abort();
+    const foreground=runStoneMove(game,'rapfi',files,new AbortController().signal);
+    first.abort();
+    expect(invoke.mock.calls.map(([command])=>command)).toEqual(['rapfi_move','rapfi_cancel']);
+    finish({x:7,y:7});
+    await Promise.all([p,skipped,foreground]);
+    expect(invoke.mock.calls.map(([command])=>command)).toEqual(['rapfi_move','rapfi_cancel','rapfi_move']);
   });
 
   it('normalizes blank/invalid inputs and clamps extraordinary requests', ()=>{

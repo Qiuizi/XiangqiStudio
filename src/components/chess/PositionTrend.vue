@@ -4,10 +4,10 @@
       <div>
         <h2>局势走势</h2>
         <p class="trend-value" :class="{ empty: !displayPoint }">
-          {{ displayPoint?.label || '等待评估' }}
+          {{ displayPoint?.label || (live ? (pending ? '分析中…' : '暂无评估') : '等待评估') }}
         </p>
       </div>
-      <span v-if="displayPoint" class="trend-step">{{ stepName(displayPoint.step) }}</span>
+      <span v-if="displayPoint || live" class="trend-step">{{ stepName(displayPoint?.step ?? step) }}</span>
       <span class="trend-announcement" aria-live="polite">{{ readout ? stepName(readout.step) + "：" + readout.label : "" }}</span>
     </header>
     <div class="trend-plot">
@@ -22,8 +22,6 @@
               <stop offset="100%" stop-color="#58a486" stop-opacity="0" />
             </linearGradient>
           </defs>
-          <path d="M0 10H100 M0 29H100 M0 71H100 M0 90H100" class="grid-line" />
-          <path :d="'M0 '+zeroY+'H100'" class="zero-line" />
           <path v-if="area" :d="area" :fill="'url(#'+gradientId+')'" />
           <path v-if="strokes.gaps" :d="strokes.gaps" class="trend-line missing" />
           <path v-if="strokes.solid" :d="strokes.solid" class="trend-line" />
@@ -55,17 +53,16 @@ import { chartPosition, trendStrokes, type TrendPoint } from '../../core/positio
 
 const props=withDefaults(defineProps<{
   points: ReadonlyArray<TrendPoint>; step: number; total: number;
-  topLabel: string; bottomLabel: string; empty?: string; min?:number; max?:number; baseline?:number;
-}>(),{min:-6,max:6,baseline:0});
+  topLabel: string; bottomLabel: string; empty?: string; min?:number; max?:number; live?:boolean; pending?:boolean;
+}>(),{min:-6,max:6});
 const emit=defineEmits<{select:[step:number]}>();
 const gradientId='trend-fill-'+useId();
 const hoveredStep=ref<number|null>(null);
 const plotted=computed(()=>props.points.filter(p=>Number.isFinite(p.value)).slice().sort((a,b)=>a.step-b.step)
   .map(p=>({...p,...chartPosition(p.step,p.value,props.total,props.min,props.max)})));
-const readout=computed(()=>plotted.value.find(p=>p.step===props.step)??plotted.value[plotted.value.length-1]);
+const readout=computed(()=>plotted.value.find(p=>p.step===props.step)??(props.live ? undefined : plotted.value[plotted.value.length-1]));
 const displayPoint=computed(()=>plotted.value.find(p=>p.step===hoveredStep.value)??readout.value);
 const strokes=computed(()=>trendStrokes(plotted.value));
-const zeroY=computed(()=>chartPosition(0,props.baseline,props.total,props.min,props.max).y);
 // Only fill between adjacent measured points. Gaps never imply a measured area.
 const area=computed(()=>{
   let d='';
@@ -136,9 +133,7 @@ async function navigate(event:KeyboardEvent,step:number){
 .trend-chart{grid-column:2;grid-row:1/3;position:relative;min-width:0;isolation:isolate}
 .trend-chart.interactive{cursor:crosshair}
 .trend-chart svg{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
-.grid-line,.zero-line,.trend-line,.cursor-line{fill:none;vector-effect:non-scaling-stroke}
-.grid-line{stroke:#ccd9d0;stroke-opacity:.75;stroke-width:1}
-.zero-line{stroke:#476354;stroke-width:1;stroke-dasharray:2 3;opacity:.64}
+.trend-line,.cursor-line{fill:none;vector-effect:non-scaling-stroke}
 .cursor-line{stroke:#73817a;stroke-width:1;opacity:.57}
 .trend-line{stroke:var(--trend-line);stroke-width:2.75;stroke-linecap:round;stroke-linejoin:round}
 .trend-line.missing{stroke-dasharray:4 5;opacity:.66}

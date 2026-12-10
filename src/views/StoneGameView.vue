@@ -38,9 +38,9 @@
           <span v-if="notice && !reviewing" class="notice">{{ notice }}</span>
         </div>
         <PositionTrend class="stone-trend" :points="trendPoints" :step="viewStep" :total="records.length"
-          :min="trendMin" :max="trendMax" :baseline="engineTrend ? 50 : 0"
+          :min="trendMin" :max="trendMax" :live="engineTrend" :pending="livePending"
           :top-label="engineTrend ? '黑 100%' : (isGo ? '黑多提' : '黑棋形')" :bottom-label="engineTrend ? '黑 0%' : (isGo ? '白多提' : '白棋形')"
-          empty="还没有评估点。点「分析局面」记录，也可从棋谱回看再分析。" @select="selectStep">
+          :empty="liveReady ? '等待引擎评估' : '请先在引擎设置中配置程序'" @select="selectStep">
           <div class="trend-caption">
             <label v-if="nativeTrendAvailable">指标
               <select v-model="trendMode" aria-label="走势指标">
@@ -48,7 +48,7 @@
                 <option value="board">{{ isGo ? '提子差' : '棋形分' }}</option>
               </select>
             </label>
-            <p>{{ trendDescription }} 点走势或棋谱可回看。</p>
+            <p v-if="!engineTrend">{{ isGo ? '提子差，不是胜率' : '棋形分，不是胜率' }}</p>
           </div>
         </PositionTrend>
         <div v-if="score && !reviewing" class="result">
@@ -204,14 +204,6 @@ const trendPoints=computed<TrendPoint[]>(()=>{
 const trendSpan=computed(()=>trendPoints.value.reduce((n,p)=>Math.max(n,Math.abs(p.value)),3));
 const trendMin=computed(()=>engineTrend.value?0:-trendSpan.value);
 const trendMax=computed(()=>engineTrend.value?100:trendSpan.value);
-const trendDescription=computed(()=>{
-  if(engineTrend.value)return engine.value==='katago'
-    ?'KataGo 局面预估，统一按黑方计算；只显示分析过的步数。'
-    :'Rapfi 首选着法后的预估，统一按黑方计算；只记录引擎提供胜率的步数。';
-  return isGo.value
-    ?'黑方提子数减白方提子数，不代表领地或胜率。'
-    :'棋形分比较双方形成连五的机会，不等于胜率。';
-});
 const candidateRank=computed(()=>new Map(analysisRows.value.flatMap((r,i)=>{
   return i<3&&r.x!==null&&r.y!==null? [[r.y*size.value+r.x,i+1] as const]:[];
 })));
@@ -240,7 +232,62 @@ async function checkRapfi(){
 function clearAnalysis(){
   analysis?.abort();analysis=null;analysisBusy.value=false;analysisRows.value=[];analysisMessage.value='';
 }
+const livePending=ref(false);
+const liveReady=computed(()=>nativeTrendAvailable.value&&!!files.value.executable.trim()&&
+  (engine.value!=='katago'||!!(files.value.model.trim()&&files.value.config.trim())));
+let liveRequest:AbortController|null=null, liveTimer:ReturnType<typeof setTimeout>|undefined;
+const liveAttempted=new WeakSet<StoneSession>();
+function cancelLive(){
+  clearTimeout(liveTimer);liveRequest?.abort();liveRequest=null;livePending.value=false;
+}
+function scheduleLive(){
+  clearTimeout(liveTimer);
+  if(!active||!liveReady.value||!engineTrend.value||busy.value||analysisBusy.value){cancelLive();return;}
+  // Keep a loading native model alive across fast moves; the result is applied
+  // only to its original, still-existing step, never as the newer score.
+  if(liveRequest){livePending.value=!samples.value.has(history.value.length)&&state.value.winner===null;return;}
+  liveTimer=setTimeout(()=>void analyzeNextStep(),70);
+}
+function recordStoneSample(position:StoneSession,step:number,source:StoneEngine,report:Awaited<ReturnType<typeof runStoneAnalysisReport>>){
+  const lead=report.candidates[0];
+  const value=source==='katago'
+    ?blackWinratePercent(report.rootWinrate,position.game.turn===1?'black':'white')
+    :source==='rapfi'?blackWinratePercent(lead?.winrate,lead?.perspective):null;
+  if(value===null)return;
+  const visits=source==='katago'?report.rootVisits:undefined;
+  const note=typeof visits==='number'?visits+' 次访问':undefined;
+  samples.value=new Map(samples.value).set(step,{step,value,label:'黑方 '+value.toFixed(1)+'%',note});
+}
+async function analyzeNextStep(){
+  if(!active||!liveReady.value||!engineTrend.value||busy.value||analysisBusy.value||liveRequest)return;
+  const positions=[...history.value.map(r=>r.session),session.value];
+  let step=positions.length-1;
+  for(;step>=0;step--){
+    const at=positions[step];
+    if(at.game.winner===null&&!samples.value.has(step)&&!liveAttempted.has(at))break;
+  }
+  if(step<0)return;
+  const at=positions[step],source=engine.value,req=new AbortController();
+  liveRequest=req;livePending.value=at===session.value;
+  try {
+    // Fast graph budget, not the full manual-analysis budget.
+    const report=await runStoneAnalysisReport(at,source,{...files.value},req.signal,{rapfiSeconds:1,goSeconds:1,goVisits:48});
+    const current=step===history.value.length?session.value:history.value[step]?.session;
+    if(active&&liveRequest===req&&!req.signal.aborted&&at===current&&engine.value===source){
+      recordStoneSample(at,step,source,report);
+    }
+  }catch{/* no synthetic winrates on error */}
+  finally{
+    if(liveRequest===req){
+      liveAttempted.add(at);liveRequest=null;livePending.value=false;scheduleLive();
+    }
+  }
+}
+watch([session,engineTrend,liveReady,busy,analysisBusy],scheduleLive,{immediate:true,flush:'post'});
+watch([engine,files],()=>{cancelLive();liveAttemptedReset();scheduleLive();},{deep:true,flush:'post'});
+function liveAttemptedReset(){for(const row of history.value)liveAttempted.delete(row.session);liveAttempted.delete(session.value);}
 async function analyze(){
+  cancelLive();
   clearAnalysis();
   const position=visibleSession.value, step=viewStep.value, source=engine.value;
   if(busy.value || position.game.winner!==null)return;
@@ -250,15 +297,7 @@ async function analyze(){
     if(analysis!==req || req.signal.aborted || visibleSession.value!==position)return;
     analysisRows.value=report.candidates.filter(p=>p.x===null||p.y===null||position.game.grid[p.y]?.[p.x]===0);
     if(!analysisRows.value.length)analysisMessage.value='引擎未返回可显示的着法。';
-    const lead=report.candidates[0];
-    const value=source==='katago'
-      ?blackWinratePercent(report.rootWinrate,position.game.turn===1?'black':'white')
-      : source==='rapfi'?blackWinratePercent(lead?.winrate,lead?.perspective):null;
-    if(value!==null){
-      const visits=source==='katago'?report.rootVisits:undefined;
-      const note=typeof visits==='number'?visits+' 次访问':undefined;
-      samples.value=new Map(samples.value).set(step,{step,value,label:'黑方 '+value.toFixed(1)+'%',note});
-    }
+    recordStoneSample(position,step,source,report);
   }catch(e){if(analysis===req&&!req.signal.aborted)analysisMessage.value=String(e).replace(/^Error: /,'');}
   finally{if(analysis===req){analysis=null;analysisBusy.value=false;}}
 }
@@ -346,7 +385,7 @@ function playPass(){if(canPlay.value){pass();requestBot();}}
 function cancelBot(){ mover?.abort();mover=null;busy.value=false; }
 async function requestBot(){
   if(!active||busy.value||mode.value!=='bot'||state.value.turn!==2||state.value.winner!==null)return;
-  clearAnalysis();
+  cancelLive();clearAnalysis();
   const req=new AbortController();mover=req;busy.value=true;
   try{
     const move=await runStoneMove(session.value,engine.value,{...files.value},req.signal,nativeSearch.value);
@@ -362,7 +401,7 @@ async function requestBot(){
 }
 function undo(){
   if(reviewing.value||!history.value.length)return;
-  cancelBot();
+  cancelLive();cancelBot();
   let n=history.value.length-1;
   if(mode.value==='bot'&&history.value[n].session.game.turn===2&&n>0)n--;
   samples.value=new Map([...samples.value].filter(([step])=>step<=n));
@@ -376,7 +415,7 @@ function changeSize(event:Event){
   goSize.value=requested;restart();
 }
 function restart(){
-  cancelBot();reviewStep.value=null;samples.value=new Map();session.value=makeSession();history.value=[];dead.value=new Set();scoreConfirmed.value=false;notice.value='';
+  cancelLive();cancelBot();reviewStep.value=null;samples.value=new Map();session.value=makeSession();history.value=[];dead.value=new Set();scoreConfirmed.value=false;notice.value='';
   focusIndex.value=Math.floor(size.value*size.value/2);sound.play('begin');
 }
 function startOver(){if(!records.value.length||window.confirm('确定清空当前棋局，开始新局？'))restart();}
@@ -388,9 +427,9 @@ function navigate(e:KeyboardEvent){
   const n=size.value,x=Math.min(n-1,Math.max(0,focusIndex.value%n+delta[0])),y=Math.min(n-1,Math.max(0,Math.floor(focusIndex.value/n)+delta[1]));
   (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-point="${x},${y}"]`)?.focus();
 }
-onActivated(()=>{active=true;requestBot();});
-onDeactivated(()=>{active=false;cancelBot();clearAnalysis();});
-onBeforeUnmount(()=>{cancelBot();clearAnalysis();});
+onActivated(()=>{active=true;requestBot();scheduleLive();});
+onDeactivated(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
+onBeforeUnmount(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
 </script>
 <style scoped>
 .stone-view{flex:1;min-width:0;overflow:auto;color:var(--paper-ink);color-scheme:light;background:var(--paper)}

@@ -11,7 +11,7 @@
 
     <PositionTrend class="xiangqi-trend" :points="gameStore.trendPoints"
       :step="previewStep ?? gameStore.history.length" :total="gameStore.history.length" top-label="红方优" bottom-label="黑方优"
-      empty="点 AI 提示或开启分析后，这里会记录局势变化" @select="showTrendStep">
+      live :pending="gameStore.liveTrendPending" empty="等待引擎评估" @select="showTrendStep">
       <button v-if="previewStep!==null" type="button" class="trend-return" @click="previewStep=null">返回当前对局</button>
     </PositionTrend>
 
@@ -111,11 +111,13 @@ function onMakeMove(from: Position, to: Position) {
 }
 
 onBeforeUnmount(() => {
+  gameStore.setLiveTrend(false);
   gameStore.cancelMoveGuide();
   gameStore.cancelBrowserPositionAnalysis();
 });
 
 onMounted(() => {
+  gameStore.setLiveTrend(true);
   // If engine is not initialized yet, trigger initialization
   gameStore.initEngine();
   gameStore.resumeBrowserOpponent();
