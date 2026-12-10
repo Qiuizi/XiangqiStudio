@@ -3,7 +3,7 @@
   <h1>CEL · Chess Engine Lab</h1>
   <p><strong>本地运行的多棋种 AI 引擎桌面软件。</strong></p>
   <p>
-    <a href="https://github.com/Qiuizi/CEL/releases/tag/v1.1.0"><strong>下载 Windows 版</strong></a> ·
+    <a href="https://github.com/Qiuizi/CEL/releases/latest"><strong>下载 Windows 版</strong></a> ·
     <a href="docs/engine-setup.md#桌面版">引擎配置</a> ·
     <a href="https://qiuizi.github.io/CEL/">项目官网</a> ·
     <a href="https://qiuizi.github.io/CEL/play/">网页试玩</a>
@@ -32,7 +32,7 @@ Windows 版还可从图片导入当前局面。识图是预览功能，优先支
 
 ## 选择版本
 
-- **Windows 安装版：** [下载 CEL 1.1.0](https://github.com/Qiuizi/CEL/releases/tag/v1.1.0)，在「设置 → 引擎」接入官方完整版。不需要编译项目。
+- **Windows 安装版：** [下载最新版 CEL](https://github.com/Qiuizi/CEL/releases/latest)，在「设置 → 引擎」接入官方完整版。不需要编译项目。
 - **先试玩：** 打开[网页棋馆](https://qiuizi.github.io/CEL/play/)，无需安装或登录。
 - **找旧安装包：** [Windows v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 以 Xiangqi Studio 名称发布，只含旧版中国象棋。
 
