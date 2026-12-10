@@ -1,62 +1,79 @@
 <template>
-  <dialog ref="dialog" class="settings" aria-labelledby="workspace-settings-title" @cancel.prevent="$emit('close')">
+  <dialog ref="dialog" class="settings" :class="{ 'browser-settings': !desktop }" aria-labelledby="workspace-settings-title" @cancel.prevent="$emit('close')">
     <header class="settings-header">
       <h2 id="workspace-settings-title">设置</h2>
       <button type="button" class="close" aria-label="关闭设置" autofocus @click="$emit('close')"><X :size="18" /></button>
     </header>
-    <div class="settings-body">
-      <section aria-labelledby="workspace-sound-title">
-        <h3 id="workspace-sound-title">音效</h3>
-        <label class="setting-line"><span>落子和对局音效</span><input type="checkbox" :checked="!muted" @change="setAudio"/></label>
-      </section>
-      <section aria-labelledby="workspace-engine-title">
+    <div class="settings-shell">
+      <aside class="settings-sidebar">
         <h3 id="workspace-engine-title">棋类引擎</h3>
         <div class="game-list" role="group" aria-label="选择棋种">
           <button v-for="row in gameEntries" :key="row.view" type="button"
-            :aria-pressed="row.view === selected" @click="selected=row.view">{{ row.name }}</button>
+            :aria-pressed="row.view === selected" @click="selectEngine(row.view)">{{ row.name }}</button>
         </div>
-        <div class="engine-form">
-          <template v-if="selected==='game'">
-            <div class="engine-heading"><strong>{{ desktop ? 'Pikafish' : '浏览器内置搜索' }}</strong>
-              <button v-if="desktop" type="button" @click="$emit('open-pikafish')">引擎设置 <ArrowUpRight :size="14" /></button>
-            </div>
-            <p v-if="!desktop">此版本已配置，无需安装。</p>
-          </template>
+        <label class="setting-line"><span>落子和对局音效</span><input type="checkbox" :checked="!muted" @change="setAudio"/></label>
+      </aside>
+      <section ref="panel" class="settings-body" aria-labelledby="workspace-selected-title" tabindex="0">
+        <div class="engine-heading">
+          <div><h3 id="workspace-selected-title">{{ currentGameName }}</h3><p>{{ currentEngineName }}</p></div>
+          <span v-if="connectionState" class="engine-status" :class="{ ready: connectionState.ready }">
+            <span class="status-dot" aria-hidden="true"></span>{{ connectionState.text }}
+          </span>
+        </div>
 
-          <template v-else-if="selected==='westernChess'">
-            <div class="engine-heading"><strong>Stockfish</strong>
-              <a :href="desktop ? STOCKFISH_NATIVE_RELEASE : stockfishNotice" target="_blank" rel="noopener noreferrer"
-                @click="externalLink($event, desktop ? STOCKFISH_NATIVE_RELEASE : stockfishNotice)">{{ desktop ? '获取官方完整版' : '许可证与源码' }} <ArrowUpRight :size="14" /></a>
-            </div>
-            <template v-if="desktop">
+        <template v-if="selected==='game'">
+          <fieldset v-if="desktop" class="setting-group">
+            <legend>引擎配置</legend>
+            <p class="setting-note">配置程序、计算资源和搜索方式。</p>
+            <button class="action" type="button" @click="$emit('open-pikafish')">引擎设置 <ArrowUpRight :size="14" /></button>
+          </fieldset>
+          <fieldset v-else class="setting-group"><legend>引擎</legend><p class="setting-note">此版本无需安装引擎。</p></fieldset>
+        </template>
+
+        <template v-else-if="selected==='westernChess'">
+          <template v-if="desktop">
+            <fieldset class="setting-group">
+              <legend>连接</legend>
               <label>Stockfish 可执行文件
                 <input v-model.trim.lazy="western.executable" type="text" placeholder="Stockfish.exe 的完整路径" autocomplete="off" spellcheck="false" />
               </label>
+              <a class="link" :href="STOCKFISH_NATIVE_RELEASE" target="_blank" rel="noopener noreferrer"
+                @click="externalLink($event,STOCKFISH_NATIVE_RELEASE)">获取官方完整版 <ArrowUpRight :size="14" /></a>
+            </fieldset>
+            <fieldset class="setting-group">
+              <legend>资源</legend>
               <div class="pair">
                 <label>线程数（留空自动）<input v-model.number.lazy="western.threads" type="number" min="1" max="1024" step="1" /></label>
                 <label>Hash（MiB）<input v-model.number.lazy="western.hashMb" type="number" min="1" max="33554432" step="1" /></label>
               </div>
+            </fieldset>
+            <fieldset class="setting-group">
+              <legend>分析</legend>
               <div class="pair">
                 <label>分析引擎<select v-model="western.analysisEngine"><option value="native">桌面完整版</option><option value="web">浏览器 Lite</option></select></label>
                 <label>走势评分来源<select v-model="western.trendSource"><option value="native">桌面完整版</option><option value="web">浏览器 Lite</option></select></label>
               </div>
-              <div class="pair">
-                <label>候选线路数<input v-model.number.lazy="western.analysisMultiPv" type="number" min="1" max="12" step="1" /></label>
-                <label>人机落子策略<select v-model="western.nativePlayLimit"><option value="timed">按时落子</option><option value="manual">持续搜索，手动落子</option></select></label>
-              </div>
+              <label>候选线路数<input v-model.number.lazy="western.analysisMultiPv" type="number" min="1" max="12" step="1" /></label>
+            </fieldset>
+          </template>
+          <fieldset class="setting-group">
+            <legend>对弈</legend>
+            <div v-if="desktop" class="pair">
+              <label>人机落子策略<select v-model="western.nativePlayLimit"><option value="timed">按时落子</option><option value="manual">持续搜索，手动落子</option></select></label>
               <label v-if="western.nativePlayLimit==='timed'">每步用时（秒）
                 <input v-model.number.lazy="western.nativePlaySeconds" type="number" min=".1" max="4294967" step=".1" />
               </label>
-            </template>
-            <label>浏览器引擎强度（{{ western.skill }}）
+            </div>
+            <label class="range-label"><span>浏览器引擎强度 <output>{{ western.skill }}</output></span>
               <input v-model.number="western.skill" type="range" min="0" max="20" step="1" />
             </label>
-          </template>
+            <a v-if="!desktop" class="link" :href="stockfishNotice" target="_blank" rel="noopener noreferrer">许可证与源码 <ArrowUpRight :size="14" /></a>
+          </fieldset>
+        </template>
 
-          <template v-else-if="selected==='gomoku'||selected==='go'">
-            <div class="engine-heading"><strong>{{ stoneTitle }}</strong>
-              <a v-if="desktop" :href="stoneRelease" target="_blank" rel="noopener noreferrer" @click="externalLink($event,stoneRelease)">获取官方程序 <ArrowUpRight :size="14" /></a>
-            </div>
+        <template v-else-if="selected==='gomoku'||selected==='go'">
+          <fieldset class="setting-group">
+            <legend>连接</legend>
             <label>引擎来源<select v-model="currentStone.engine">
               <option value="builtIn">{{ selected==='go' ? '内置分析（启发式）' : '内置五子棋' }}</option>
               <option v-if="desktop && selected==='gomoku'" value="rapfi">Rapfi（本机）</option>
@@ -70,35 +87,45 @@
               <template v-if="currentStone.engine==='katago'">
                 <label>模型文件路径<input v-model.trim.lazy="go.files.model" type="text" autocomplete="off" spellcheck="false" /></label>
                 <label>分析配置路径<input v-model.trim.lazy="go.files.config" type="text" autocomplete="off" spellcheck="false" /></label>
-                <div class="pair">
-                  <label>搜索时间上限（秒）<input v-model.number.lazy="go.nativeSearch.goSeconds" type="number" min="1" max="300" step="1" /></label>
-                  <label>最大访问数<input v-model.number.lazy="go.nativeSearch.goVisits" type="number" min="2" max="1000000" step="1" /></label>
-                </div>
               </template>
-              <label v-else>每手思考时间（秒）
-                <input v-model.number.lazy="gomoku.nativeSearch.rapfiSeconds" type="number" min="1" max="180" step="1" />
-              </label>
             </template>
-            <button v-if="!desktop && selected==='gomoku' && !gomoku.webRapfiReady" type="button" :disabled="checkingRapfi" @click="checkRapfi">
+            <a v-if="desktop" class="link" :href="stoneRelease" target="_blank" rel="noopener noreferrer"
+              @click="externalLink($event,stoneRelease)">获取官方程序 <ArrowUpRight :size="14" /></a>
+            <button v-if="!desktop && selected==='gomoku' && !gomoku.webRapfiReady" class="action" type="button" :disabled="checkingRapfi" @click="checkRapfi">
               {{ checkingRapfi ? '正在检查…' : '检查本站是否安装 Rapfi' }}
             </button>
-            <p v-if="selected==='gomoku' && rapfiNotice" role="status">{{ rapfiNotice }}</p>
-          </template>
-
-          <template v-else>
-            <div class="engine-heading"><strong>{{ desktop ? 'Egaroucid' : '浏览器内置搜索' }}</strong>
-              <a v-if="desktop" :href="egaroucidRelease" target="_blank" rel="noopener noreferrer" @click="externalLink($event,egaroucidRelease)">获取官方程序 <ArrowUpRight :size="14" /></a>
+            <p v-if="selected==='gomoku' && rapfiNotice" class="setting-note" role="status">{{ rapfiNotice }}</p>
+          </fieldset>
+          <fieldset v-if="currentStone.engine==='rapfi'||currentStone.engine==='katago'" class="setting-group">
+            <legend>搜索</legend>
+            <div v-if="currentStone.engine==='katago'" class="pair">
+              <label>搜索时间上限（秒）<input v-model.number.lazy="go.nativeSearch.goSeconds" type="number" min="1" max="300" step="1" /></label>
+              <label>最大访问数<input v-model.number.lazy="go.nativeSearch.goVisits" type="number" min="2" max="1000000" step="1" /></label>
             </div>
-            <template v-if="desktop">
+            <label v-else>每手思考时间（秒）
+              <input v-model.number.lazy="gomoku.nativeSearch.rapfiSeconds" type="number" min="1" max="180" step="1" />
+            </label>
+          </fieldset>
+        </template>
+
+        <template v-else>
+          <template v-if="desktop">
+            <fieldset class="setting-group">
+              <legend>连接</legend>
               <label>引擎来源<select v-model="reversi.source"><option value="egaroucid">Egaroucid（本机）</option><option value="browser">内置搜索</option></select></label>
-              <template v-if="reversi.source==='egaroucid'">
-                <label>Egaroucid 程序路径<input v-model.trim.lazy="reversi.nativePath" type="text" placeholder="Egaroucid_for_Console.exe" autocomplete="off" spellcheck="false" /></label>
-                <label>搜索级别<input v-model.number.lazy="reversi.level" type="number" min="1" max="60" step="1" /></label>
-              </template>
-            </template>
-            <p v-else>此版本已配置，无需安装。</p>
+              <label v-if="reversi.source==='egaroucid'">Egaroucid 程序路径
+                <input v-model.trim.lazy="reversi.nativePath" type="text" placeholder="Egaroucid_for_Console.exe" autocomplete="off" spellcheck="false" />
+              </label>
+              <a class="link" :href="egaroucidRelease" target="_blank" rel="noopener noreferrer"
+                @click="externalLink($event,egaroucidRelease)">获取官方程序 <ArrowUpRight :size="14" /></a>
+            </fieldset>
+            <fieldset v-if="reversi.source==='egaroucid'" class="setting-group">
+              <legend>搜索</legend>
+              <label>搜索级别<input v-model.number.lazy="reversi.level" type="number" min="1" max="60" step="1" /></label>
+            </fieldset>
           </template>
-        </div>
+          <fieldset v-else class="setting-group"><legend>引擎</legend><p class="setting-note">此版本无需安装引擎。</p></fieldset>
+        </template>
         <p class="link-error" v-if="linkError" role="status">{{ linkError }}</p>
       </section>
     </div>
@@ -118,17 +145,46 @@ const props = defineProps<{ muted:boolean; desktop:boolean; initialEngine?: Engi
 const emit = defineEmits<{ close:[]; 'set-muted':[muted:boolean]; 'open-pikafish':[] }>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<EngineGameId>(props.initialEngine ?? 'game');
-watch(() => props.initialEngine, value => { if (value) selected.value = value; });
+watch(() => props.initialEngine, value => { if (value) selectEngine(value); });
 const western = reactive(useWesternEngineSettings(props.desktop));
 const gomoku = reactive(useStoneEngineSettings('gomoku',props.desktop));
 const go = reactive(useStoneEngineSettings('go',props.desktop));
 const reversi = reactive(useReversiEngineSettings(props.desktop));
 const currentStone = computed(() => selected.value==='go' ? go : gomoku);
-const stoneTitle = computed(() => selected.value==='go' ? (props.desktop ? 'KataGo' : '浏览器内置分析') : (props.desktop ? 'Rapfi' : '浏览器内置搜索'));
 const stoneRelease = computed(() => selected.value==='go' ? 'https://github.com/lightvector/KataGo/releases' : 'https://github.com/dotb1ue/rapfi/releases/tag/250615');
 const egaroucidRelease = 'https://github.com/Nyanyan/Egaroucid/releases';
 const stockfishNotice = new URL(import.meta.env.BASE_URL + STOCKFISH_WEB_FILES.notices, window.location.href).href;
 const checkingRapfi = ref(false), rapfiNotice = ref(''), linkError = ref('');
+
+const panel = ref<HTMLElement>();
+const currentGameName = computed(() => gameEntries.find(entry => entry.view === selected.value)?.name ?? '中国象棋');
+const currentEngineName = computed(() => {
+  if (selected.value==='game') return props.desktop ? 'Pikafish' : '浏览器内置搜索';
+  if (selected.value==='westernChess') return props.desktop ? 'Stockfish' : 'Stockfish Lite';
+  if (selected.value==='reversi') return props.desktop && reversi.source==='egaroucid' ? 'Egaroucid' : '内置搜索';
+  const source=currentStone.value.engine;
+  return source==='katago'?'KataGo':source==='rapfi'||source==='wasmRapfi'?'Rapfi':selected.value==='go'?'内置分析':'内置搜索';
+});
+const connectionState = computed(() => {
+  if (!props.desktop || selected.value==='game') return null;
+  let ready:boolean;
+  if (selected.value==='westernChess') ready=!!western.executable.trim();
+  else if (selected.value==='reversi') {
+    if (reversi.source==='browser') return { text:'内置引擎', ready:true };
+    ready=!!reversi.nativePath.trim();
+  } else {
+    const { engine, files }=currentStone.value;
+    if (engine==='builtIn'||engine==='wasmRapfi') return { text:'无需配置', ready:true };
+    ready=!!files.executable.trim()&&(engine!=='katago'||!!(files.model.trim()&&files.config.trim()));
+  }
+  return { text:ready?'路径已填写':'待配置', ready };
+});
+function selectEngine(engine:EngineGameId) {
+  selected.value=engine;
+  linkError.value='';
+}
+watch(selected,()=>{ if(panel.value)panel.value.scrollTop=0; },{flush:'post'});
+
 async function checkRapfi(){
   checkingRapfi.value=true;
   try {
@@ -150,51 +206,93 @@ onBeforeUnmount(()=>dialog.value?.close());
 </script>
 
 <style scoped>
-.settings{inline-size:min(540px,calc(100% - 24px));max-block-size:calc(100dvh - 24px);box-sizing:border-box;margin:auto;padding:0;border:1px solid var(--paper-line);border-radius:14px;background:var(--paper-surface);color:var(--paper-ink);box-shadow:0 20px 60px #20252130}
-.settings::backdrop{background:#20252169}
-.settings-header{position:sticky;top:0;z-index:1;background:var(--paper-surface);display:flex;justify-content:space-between;align-items:center;padding:13px 20px;border-bottom:1px solid var(--paper-line)}
-.settings-header h2,.settings-body h3{margin:0;font-weight:650}
-.settings-header h2{font-size:22px}.settings-body h3{font-size:16px;margin-bottom:10px}
-.settings-body{padding:18px 20px 23px;display:grid;gap:21px}
-.setting-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;border-bottom:1px solid var(--paper-line)}
-.settings button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:39px;padding:0 9px;cursor:pointer;color:var(--paper-ink);background:transparent;border:1px solid var(--paper-line);border-radius:7px;font:inherit}
-.settings button:hover{background:var(--paper-wash)}.settings .close{width:38px;padding:0;border-color:transparent}
-.game-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.game-list button{padding:0 3px;font-size:13px;white-space:nowrap}
-.game-list button[aria-pressed=true]{background:var(--paper-wash);border-color:var(--paper-accent);color:var(--paper-accent);font-weight:650}
-.engine-form{display:grid;gap:13px;margin-top:11px;padding:13px;border:1px solid var(--paper-line);border-radius:9px}
-.engine-heading,.pair{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.engine-heading strong{font-size:15px}
-.engine-heading :is(a,button){display:inline-flex;align-items:center;gap:4px;color:var(--paper-accent);font-size:13px;white-space:nowrap}
-.engine-form label{display:grid;gap:5px;font-size:13px;min-width:0}
-.engine-form :is(select,input:not([type=range])){width:100%;min-width:0;box-sizing:border-box;min-height:39px;border:1px solid var(--paper-line);border-radius:6px;background:var(--paper-surface);color:var(--paper-ink);padding:6px 8px;font:inherit}
-.pair>label{width:50%}
-.engine-form p,.link-error{margin:0;color:var(--paper-muted);font-size:13px}
-.setting-line input{appearance:none;width:38px;height:22px;box-sizing:border-box;border:1px solid #778278;border-radius:12px;background:#e2e4df;position:relative;cursor:pointer;margin:0}
-.setting-line input::before{content:'';position:absolute;width:14px;height:14px;left:3px;top:3px;border-radius:50%;background:#677069}
-.setting-line input:checked{background:var(--paper-accent);border-color:var(--paper-accent)}.setting-line input:checked::before{left:19px;background:#fff}
-.settings :is(input,select,button,a):focus-visible{outline:2px solid var(--paper-accent);outline-offset:2px}
-@media(max-width:400px){.settings-body{padding-inline:12px}.settings-header{padding-inline:12px}.engine-form{padding:11px}.game-list button{font-size:12px}}
-
-/* A quiet, grouped settings sheet that matches the custom desktop toolbar. */
-.settings{
- inline-size:min(594px,calc(100% - 24px));border-color:#cbd4ce;border-radius:18px;
- background:#fafbf9;color:#1d2a22;box-shadow:0 22px 65px #1c302437,0 2px 7px #1a2b2414;
+.settings {
+  --sheet:#fafbf8; --rail:#eef2ed; --line:#dce5dc; --ink:#1d2c23; --muted:#526258;
+  --green:#236048; --picked:#dfece3;
+  inline-size:min(728px,calc(100% - 28px));block-size:min(642px,calc(100dvh - 36px));
+  box-sizing:border-box;margin:auto;padding:0;overflow:hidden;
+  border:1px solid #cbd6cc;border-radius:17px;background:var(--sheet);color:var(--ink);
+  color-scheme:light;box-shadow:0 24px 68px #1f322a37,0 2px 8px #1f322a1a;
 }
-.settings::backdrop{background:#18251e5c}
-.settings-header{padding:14px 22px;background:#fafbf9ee;border-color:#e3e8e2}
-.settings-header h2{font-size:20px;letter-spacing:-.03em}
-.settings-body{padding:18px 22px 23px;gap:20px}
-.settings-body h3{font-size:15px;letter-spacing:-.015em}
-.setting-line{min-height:42px;border-color:#e1e7df}
-.settings .close{border-radius:50%;min-height:30px;width:30px;background:#edf0ec;color:#526158}
-.settings .close:hover{background:#e0e7e0}
-.game-list{gap:2px;padding:3px;background:#e9eee9;border:1px solid #dce5dd;border-radius:10px}
-.game-list button{min-height:34px;padding-inline:2px;border-color:transparent;color:#53645a;border-radius:7px}
-.game-list button:hover{background:#f6f8f5;color:#243d30}
-.game-list button[aria-pressed=true]{background:#fff;border-color:#dce5dc;color:#1a503a;font-weight:700;box-shadow:0 1px 3px #273f2d18}
-.engine-form{margin-top:10px;padding:14px;background:#f4f7f3;border-color:#e0e8df;border-radius:12px}
-.engine-form :is(select,input:not([type=range])){border-color:#d5dfd6;background:#fff;border-radius:8px}
-.engine-form label{gap:6px}
-@media(max-width:400px){.settings-header,.settings-body{padding-inline:12px}.engine-form{padding:10px}.game-list button{font-size:12px}}
+.settings[open]{display:flex;flex-direction:column}
+.settings::backdrop{background:#19251d66}
+.settings-header{
+  min-height:57px;padding:0 21px;display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--line);flex:none;
+}
+.settings-header h2{margin:0;font-size:21px;letter-spacing:-.03em;font-weight:670}
+.settings button,.settings input,.settings select{font:inherit}
+.settings button{cursor:pointer;color:inherit}
+.settings .close{
+  display:grid;place-items:center;padding:0;width:32px;height:32px;border:0;border-radius:50%;
+  background:#edf1ec;color:#4e5d55;
+}
+.settings .close:hover{background:#e1e9e0}
+.settings-shell{display:grid;grid-template-columns:167px minmax(0,1fr);min-height:0;flex:1}
+.settings-sidebar{
+  display:flex;flex-direction:column;min-width:0;padding:18px 11px 12px;background:var(--rail);border-right:1px solid var(--line);
+}
+.settings-sidebar h3{margin:0 8px 9px;font-size:12px;font-weight:670;letter-spacing:.04em;color:var(--muted)}
+.game-list{display:grid;gap:3px}
+.game-list button{
+  min-height:37px;padding:0 10px;text-align:left;border:1px solid transparent;border-radius:7px;
+  background:none;font-size:13px;white-space:nowrap;color:#405549;
+}
+.game-list button:hover{background:#e5ede5}
+.game-list button[aria-pressed=true]{background:var(--picked);border-color:#cecec855;color:var(--green);font-weight:700}
+.setting-line{
+  display:flex;align-items:center;justify-content:space-between;gap:7px;margin-top:auto;padding:12px 5px 4px;
+  border-top:1px solid var(--line);font-size:11px;color:var(--muted);
+}
+.setting-line input{
+  appearance:none;position:relative;inline-size:32px;block-size:19px;border:1px solid #87958a;background:#dfe7e0;
+  border-radius:12px;flex:none;cursor:pointer;margin:0;
+}
+.setting-line input::before{content:'';position:absolute;left:3px;top:3px;inline-size:11px;block-size:11px;border-radius:50%;background:#64746a}
+.setting-line input:checked{background:var(--green);border-color:var(--green)}
+.setting-line input:checked::before{left:16px;background:white}
+.settings-body{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:22px 24px 25px}
+.engine-heading{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:18px}
+.engine-heading h3{margin:0;font-size:25px;line-height:1.12;letter-spacing:-.04em;font-weight:710}
+.engine-heading p{margin:5px 0 0;font-size:13px;color:var(--muted)}
+.engine-status{display:inline-flex;align-items:center;gap:5px;flex:none;color:#594a26;background:#f6efdd;border-radius:18px;padding:5px 8px;font-size:11px}
+.engine-status.ready{background:#e4efe6;color:#305e49}
+.status-dot{width:6px;height:6px;border-radius:99px;background:currentColor}
+.setting-group{
+  min-inline-size:0;display:grid;gap:11px;margin:0 0 15px;padding:12px 13px 13px;
+  background:#fff;border:1px solid var(--line);border-radius:10px;
+}
+.setting-group legend{padding:0 4px;margin-left:-4px;font-size:13px;font-weight:680;color:#365148}
+.setting-group label{display:grid;gap:5px;min-width:0;font-size:13px;color:#395045}
+.setting-group :is(select,input:not([type=range])){
+  width:100%;min-width:0;min-height:36px;box-sizing:border-box;padding:6px 8px;background:#f8faf7;
+  border:1px solid #d7e1d8;border-radius:6px;color:var(--ink);
+}
+.setting-group input::placeholder{color:#6b7a70}
+.setting-group input[type=range]{width:100%;margin:1px 0;accent-color:var(--green)}
+.range-label span{display:flex;justify-content:space-between;align-items:center}
+.range-label output{font-variant-numeric:tabular-nums;font-weight:700;color:var(--green)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.setting-group .link,.setting-group .action{display:inline-flex;align-items:center;gap:4px;justify-self:start;font-size:13px;color:var(--green)}
+.setting-group .link{text-underline-offset:3px}
+.setting-group .action{min-height:35px;padding:5px 10px;background:#e4eee6;border:1px solid #cbdcce;border-radius:7px;font-weight:650}
+.setting-group .action:hover{background:#dce9df}
+.setting-note,.link-error{margin:0;color:var(--muted);font-size:13px}
+.settings :is(input,select,button,a):focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@media(max-width:550px){
+  .settings{max-block-size:calc(100dvh - 20px);block-size:min(735px,calc(100dvh - 20px));inline-size:calc(100% - 18px);border-radius:13px}
+  .settings.browser-settings{block-size:auto}
+  .settings.browser-settings .settings-shell{flex:0 1 auto}
+  .settings-header{min-height:49px;padding-inline:12px}.settings-header h2{font-size:18px}
+  .settings-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .settings-sidebar{padding:8px 9px 3px;border-right:0;border-bottom:1px solid var(--line)}
+  .settings-sidebar h3{margin:0 2px 4px}
+  .game-list{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .game-list button{min-height:31px;text-align:center;padding:0 1px;font-size:12px}
+  .setting-line{align-self:flex-end;padding:5px 1px 3px;border:0;margin-top:3px}
+  .settings-body{padding:14px 11px 13px;scrollbar-gutter:auto}
+  .engine-heading{margin-bottom:12px}
+  .engine-heading h3{font-size:23px}
+}
+@media(max-width:370px){.setting-group{padding:9px 9px 11px}.pair{grid-template-columns:minmax(0,1fr);gap:9px}}
 </style>
