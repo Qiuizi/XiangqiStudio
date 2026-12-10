@@ -99,7 +99,7 @@
           </ul>
         </section>
         <label class="field">对局模式
-          <select v-model="mode" :disabled="previewStep !== null" @change="resetGame">
+          <select v-model="mode" :disabled="previewStep !== null" @change="changePlayMode">
             <option value="local">同屏双人</option>
             <option value="computer">人机对弈（执白）</option>
           </select>
@@ -194,6 +194,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { storeToRefs } from 'pinia';
 import { useAiHintsStore } from '../stores/aiHintsStore';
 import { Chess, type Move, type Square } from 'chess.js';
+import { importedBoard, westernPositionFromImage } from '../core/importedBoard';
 import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
 import { analysisSan, formatAnalysisScore, parseUciAnalysis, searchStockfish, type AnalysisLine, type StockfishResult } from '../core/westernChess/stockfishWeb';
@@ -206,6 +207,7 @@ import { sharesWesternHintRay, rankedWesternHints, westernHintArrow, westernHint
 
 const desktop = isTauri();
 const game = shallowRef(new Chess());
+const imageStartFen = ref<string>();
 const selected = ref<Square | null>(null);
 const pendingPromotion = ref<{ from: Square; to: Square; choices: Promotion[] } | null>(null);
 const promotionDialog = ref<HTMLDialogElement | null>(null);
@@ -326,7 +328,7 @@ const status = computed(() => {
   return `${turn.value === 'w' ? '白方' : '黑方'}走棋${inCheck.value ? ' · 将军' : ''}`;
 });
 
-function stepLabel(step: number): string { return step === 0 ? '开局' : `第 ${step} 步`; }
+function stepLabel(step: number): string { return step === 0 ? (imageStartFen.value ? '导入起点' : '开局') : `第 ${step} 步`; }
 function fenAtStep(step: number): string | undefined {
   return step === 0 ? (fullHistory.value[0]?.before ?? game.value.fen()) : fullHistory.value[step-1]?.after;
 }
@@ -383,12 +385,19 @@ function refresh(move?: Move) {
     if (over.value) sound.play('end');
   }
 }
+function changePlayMode() {
+  if (!imageStartFen.value) { resetGame(); return; }
+  invalidate();
+  refresh();
+  if (enabledEngine.value && !over.value && turn.value === 'b') void playEngine();
+}
 function resetGame() {
   invalidate();
   previewStep.value = null;
   liveAttempted.clear();
   trendSamples.value = { native:new Map(), web:new Map() };
     claimedDraw.value = null;
+  imageStartFen.value = undefined;
   game.value.reset();
   error.value = '';
   refresh();
@@ -477,6 +486,7 @@ function nativeOptions(multiPv: number, moveTimeMs?: number): NativeSearchOption
     hashMb: positiveInt(hashMb.value, 'Hash', 33554432),
     multiPv,
     moveTimeMs,
+    ...(imageStartFen.value ? { startFen:imageStartFen.value } : {}),
   };
 }
 function playTime(): number | undefined {
@@ -536,7 +546,7 @@ async function analyzePosition() {
       });
       if (pendingAnalysisRequest === id) display(bestMove);
     } else {
-      const result = await searchStockfish({ moves, ms: 1050, variationCount: 3, signal: controller.signal });
+      const result = await searchStockfish({ moves, startFen:imageStartFen.value, ms: 1050, variationCount: 3, signal: controller.signal });
       if (analysisAbort !== controller) return;
       if (!result.lines.length) throw new Error('本次没有返回可展示的分析，请重试。');
       analysis.value = { result, fen, side };
@@ -590,7 +600,7 @@ async function playEngine() {
           }
         });
     } else {
-      const result = await searchStockfish({ moves, ms: 420, skill: skill.value, signal: controller?.signal });
+      const result = await searchStockfish({ moves, startFen:imageStartFen.value, ms: 420, skill: skill.value, signal: controller?.signal });
       if (rev === epoch) recordTrend('web', at, result.lines.find(line=>line.rank===1));
       move = result.bestMove;
     }
@@ -702,7 +712,7 @@ async function searchHints() {
       });
       lines = batch.lines();
     } else {
-      const result = await searchStockfish({ moves: at.moves, ms: 950, variationCount: count, skill: 20, signal: controller.signal });
+      const result = await searchStockfish({ moves: at.moves, startFen:imageStartFen.value, ms: 950, variationCount: count, skill: 20, signal: controller.signal });
       lines = result.lines;
     }
     if (!valid()) return;
@@ -802,7 +812,7 @@ async function analyzeNextStep(){
         const line=parseUciAnalysis(info);if(line)record(line);
       });
     }else {
-      const result=await searchStockfish({moves:moves.slice(0,at.step),ms:420,skill:20,signal:controller.signal});
+      const result=await searchStockfish({moves:moves.slice(0,at.step),startFen:imageStartFen.value,ms:420,skill:20,signal:controller.signal});
       record(result.lines.find(line=>line.rank===1));
     }
   }catch{/* unavailable results remain blank; no alternate engine is substituted */}
@@ -821,6 +831,26 @@ watch([trendSource,executable,threads,hashMb],()=>{
 }, {flush:'post'});
 watch([game,busy,analyzing,over,hintBusy],scheduleLive,{immediate:true,flush:'post'});
 
+watch(importedBoard, board => {
+  if (board?.game !== 'western') return;
+  importedBoard.value = null;
+  try {
+    const next = westernPositionFromImage(board);
+    invalidate();
+    imageStartFen.value = next.fen();
+    mode.value = 'local';
+    previewStep.value = null;
+    liveAttempted.clear();
+    hintHistory.clear();
+    trendSamples.value = { native:new Map(), web:new Map() };
+    claimedDraw.value = null;
+    game.value = next;
+    error.value = '';
+    refresh();
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : String(failure);
+  }
+}, { immediate:true });
 function downloadPgn() {
   const url = URL.createObjectURL(new Blob([exportPgn(game.value, claimedDraw.value)], { type: 'application/x-chess-pgn' }));
   const link = document.createElement('a');

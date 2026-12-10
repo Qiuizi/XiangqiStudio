@@ -28,3 +28,7 @@ dist-ssr
 target/
 src-tauri/target/
 release_dist/
+# Project-local engine installations and build staging
+/engines/
+/.pnpm-store/
+/.tmp/

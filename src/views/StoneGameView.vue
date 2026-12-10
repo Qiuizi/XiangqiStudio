@@ -35,7 +35,8 @@
         <header class="hero"><h1>{{ title }}</h1></header>
         <div class="status" role="status">
           <strong>{{ statusText }}</strong>
-          <span v-if="visibleSession.kind==='go'">提子：黑 {{ visibleSession.game.captures[1] }} · 白 {{ visibleSession.game.captures[2] }}</span>
+          <span v-if="visibleSession.kind==='go'">{{ importedSetup ? '导入后提子' : '提子' }}：黑 {{ visibleSession.game.captures[1] }} · 白 {{ visibleSession.game.captures[2] }}</span>
+          <span v-if="importedSetup" class="notice">{{ isGo ? '仅从导入局面继续，原棋谱和提子无法还原。' : '从导入局面继续，不补造棋谱。' }}{{ configuredEngine !== 'builtIn' ? ' 此局使用内置分析。' : '' }}</span>
           <span v-if="notice && !reviewing" class="notice">{{ notice }}</span>
         </div>
         <PositionTrend class="stone-trend" :points="trendPoints" :step="viewStep" :total="records.length"
@@ -102,6 +103,7 @@ import { storeToRefs } from 'pinia';
 import { useAiHintsStore } from '../stores/aiHintsStore';
 import { newGo, playGo, passGo, scoreGo, groupAt } from '../core/go';
 import { newGomoku, playGomoku } from '../core/gomoku';
+import { goPositionFromImage, gomokuPositionFromImage, importedBoard, type ImportedBoard } from '../core/importedBoard';
 import { sound } from '../core/sound';
 import PositionTrend from '../components/chess/PositionTrend.vue';
 import type { TrendPoint } from '../core/positionTrend';
@@ -135,7 +137,10 @@ const notice=ref('');
 const busy=ref(false);
 const recordList=ref<HTMLOListElement>();
 const desktop=isTauri();
-const {engine,files,nativeSearch}=useStoneEngineSettings(props.kind,desktop);
+const {engine: configuredEngine,files,nativeSearch}=useStoneEngineSettings(props.kind,desktop);
+const importedSetup=ref(false);
+// Native history-only adapters cannot represent setup stones or an explicit turn.
+const engine=computed<StoneEngine>(()=>importedSetup.value?'builtIn':configuredEngine.value);
 const { enabled: hintsOn }=storeToRefs(useAiHintsStore());
 const analysisBusy=ref(false),analysisMessage=ref(''),analysisRows=shallowRef<StoneCandidate[]>([]);
 const nativeTrendAvailable=computed(()=>engine.value==='katago'||engine.value==='rapfi');
@@ -376,14 +381,15 @@ function changeSize(event:Event){
   const input=event.target as HTMLSelectElement;
   const requested=Number(input.value);
   if(requested!==9&&requested!==13&&requested!==19)return;
-  if(records.value.length&&!window.confirm('更换棋盘大小会开始新局，继续吗？')){input.value=String(goSize.value);return;}
+  if((records.value.length||importedSetup.value)&&!window.confirm('更换棋盘大小会开始新局，继续吗？')){input.value=String(goSize.value);return;}
   goSize.value=requested;restart();
 }
 function restart(){
-  cancelLive();cancelBot();reviewStep.value=null;samples.value=new Map();session.value=makeSession();history.value=[];dead.value=new Set();scoreConfirmed.value=false;notice.value='';
+  importedSetup.value=false;
+  cancelLive();cancelBot();clearAnalysis();reviewStep.value=null;samples.value=new Map();session.value=makeSession();history.value=[];dead.value=new Set();scoreConfirmed.value=false;notice.value='';
   focusIndex.value=Math.floor(size.value*size.value/2);sound.play('begin');
 }
-function startOver(){if(!records.value.length||window.confirm('确定清空当前棋局，开始新局？'))restart();}
+function startOver(){if((!records.value.length&&!importedSetup.value)||window.confirm('确定清空当前棋局，开始新局？'))restart();}
 function changeMode(){cancelBot();clearAnalysis();notice.value='';requestBot();}
 function navigate(e:KeyboardEvent){
   const deltas:Record<string,readonly [number,number]>={ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowRight:[1,0],ArrowDown:[0,1]};
@@ -392,7 +398,31 @@ function navigate(e:KeyboardEvent){
   const n=size.value,x=Math.min(n-1,Math.max(0,focusIndex.value%n+delta[0])),y=Math.min(n-1,Math.max(0,Math.floor(focusIndex.value/n)+delta[1]));
   (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-point="${x},${y}"]`)?.focus();
 }
-onActivated(()=>{active=true;requestBot();scheduleHints();scheduleLive();});
+function applyImportedPosition(board:ImportedBoard|null) {
+  if(!active||board?.game!==props.kind)return;
+  importedBoard.value=null;
+  try {
+    const next:StoneSession=board.game==='go'
+      ? {kind:'go',game:goPositionFromImage(board)}
+      : {kind:'gomoku',game:gomokuPositionFromImage(board)};
+    cancelLive();cancelBot();clearAnalysis();
+    importedSetup.value=true;
+    if(next.kind==='go')goSize.value=next.game.size;
+    mode.value='local';
+    reviewStep.value=null;
+    samples.value=new Map();
+    session.value=next;
+    history.value=[];
+    dead.value=new Set();
+    scoreConfirmed.value=false;
+    notice.value='';
+    focusIndex.value=Math.floor(size.value*size.value/2);
+  } catch(failure) {
+    notice.value=failure instanceof Error?failure.message:String(failure);
+  }
+}
+watch(importedBoard,applyImportedPosition,{immediate:true});
+onActivated(()=>{active=true;applyImportedPosition(importedBoard.value);requestBot();scheduleHints();scheduleLive();});
 onDeactivated(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
 onBeforeUnmount(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
 </script>
