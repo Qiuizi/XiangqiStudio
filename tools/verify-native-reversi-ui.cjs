@@ -50,6 +50,18 @@ const root=process.env.PREVIEW_URL||'http://127.0.0.1:4173/';
   const whiteTurn=await page.evaluate(()=>window.nativeReversiCalls.filter(call=>call.command==='egaroucid_analyze'&&call.args.side==='white'));
   assert.equal(whiteTurn.length,3);
   assert.equal(whiteTurn.at(-1).args.level,21);
+  // A live score is intentionally cheap; a later switch to AI must use the configured level.
+  await page.getByRole('button',{name:'双人',exact:true}).click();
+  await page.getByRole('button',{name:'重新开局',exact:true}).click();
+  await board.locator('[data-square="D3"]').click();
+  await point(1).waitFor();
+  const beforeSwitch=await page.evaluate(()=>window.nativeReversiCalls.filter(call=>call.command==='egaroucid_analyze'&&call.args.side==='white'));
+  assert.equal(beforeSwitch.at(-1).args.level,12);
+  await page.getByRole('button',{name:'人机',exact:true}).click();
+  await board.locator('[data-square="C3"] .white').waitFor();
+  const afterSwitch=await page.evaluate(()=>window.nativeReversiCalls.filter(call=>call.command==='egaroucid_analyze'&&call.args.side==='white'));
+  assert.equal(afterSwitch.length,beforeSwitch.length+1);
+  assert.equal(afterSwitch.at(-1).args.level,21);
   assert.deepEqual(errors,[]);
   console.log('Mocked Windows IPC: selected native source for opening, live after move, manual analysis, cancellation, AI response, and signed numeric scores.');
  }finally{await browser.close();}

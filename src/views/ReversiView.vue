@@ -140,6 +140,7 @@ let visible=false;
 let generation=0;
 let request:AbortController|null=null;
 const attempted=new Set<number>();
+let fullSearches=new WeakSet<ReversiState>();
 let queued=false;
 function schedule(){
   if(queued)return;
@@ -159,7 +160,7 @@ async function pump(){
   const forced=manualStep.value!==null;
   if(bot&&!forced) {
     const cached=samples.value.get(end)?.move;
-    if(cached!=null&&legal.value.has(cached)) { commit(cached); return; }
+    if(fullSearches.has(live.value)&&cached!=null&&legal.value.has(cached)) { commit(cached); return; }
   }
   const best=bot&&!forced?end:manualStep.value??(!samples.value.has(end)&&!attempted.has(end)?end:
     history.value.findIndex((_,i)=>!samples.value.has(i)&&!attempted.has(i)));
@@ -183,6 +184,7 @@ async function pump(){
     if(ticket!==generation||controller.signal.aborted||history.value[best]!==snapshot)return;
     if(report.move===null||!reversiMoves(snapshot.board,snapshot.turn).some(m=>m.index===report.move))throw new Error('引擎未返回合法落点。');
     saveResult(best,report);
+    if(playing||forced)fullSearches.add(snapshot);
     if(playing&&mode.value==='computer'&&previewStep.value===null&&live.value===snapshot)commit(report.move);
   } catch(error){
     if(ticket===generation&&!controller.signal.aborted&&(best===total.value||forced))problem.value=error instanceof Error?error.message:String(error);
@@ -212,9 +214,13 @@ function manualAnalysis(){
 function preview(step:number){
   if(step<0||step>total.value)return;
   previewStep.value=step===total.value?null:step;showHint.value=false;
-  if(previewStep.value===null)schedule();
+  if(previewStep.value===null)resumeLive();
 }
-function unbindPreview(){previewStep.value=null;showHint.value=false;schedule();}
+function resumeLive(){
+  if(mode.value==='computer'&&live.value.turn==='white'&&!fullSearches.has(live.value))attempted.delete(total.value);
+  schedule();
+}
+function unbindPreview(){previewStep.value=null;showHint.value=false;resumeLive();}
 function undo(){
   if(total.value===0)return;
   if(runningStep.value!==null)attempted.delete(runningStep.value);
@@ -256,7 +262,7 @@ watch(mode,()=>{
   stop();attempted.delete(total.value);problem.value='';schedule();
 });
 watch([source,nativePath,level],()=>{
-  stop();attempted.clear();samples.value=new Map();showHint.value=false;problem.value='';
+  stop();attempted.clear();fullSearches=new WeakSet();samples.value=new Map();showHint.value=false;problem.value='';
   save('cel-reversi-source',source.value); if(desktop)save(EGAROUCID_PATH_STORAGE_KEY,nativePath.value);
   save('cel-reversi-level',String(level.value));schedule();
 });
