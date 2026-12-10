@@ -73,6 +73,8 @@ describe('Xiangqi engine-backed hints', () => {
     for (const [rank,pv] of [[1,'h2e2'],[2,'b2e2'],[3,'b0c2'],[4,'h0g2']] as const) {
       emit('engine-info',{search_id:searchId,multipv:rank,pv:[pv],depth:9,wdl:[rank*10,900,100-rank*10]});
     }
+    // A bound-only update of the same candidate must not erase an exact WDL.
+    emit('engine-info',{search_id:searchId,multipv:3,pv:['b0c2'],depth:9,wdl:null});
     emit('engine-bestmove', { search_id: searchId, is_ai_move: false, bestmove: 'h2e2' });
     expect(game.moveGuideCandidates.map(move=>move.uci)).toEqual(['h2e2','b2e2','b0c2','h0g2']);
     expect(game.moveGuideCandidates.map(move=>move.winPercent)).toEqual([1,2,3,4]);

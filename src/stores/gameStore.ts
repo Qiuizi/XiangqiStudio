@@ -104,6 +104,7 @@ export const useGameStore = defineStore('game', () => {
   const moveGuideTarget = ref<string | null>(null);
   type GuideLine = { rank: number; uci: string | undefined; wdl?: unknown };
   const guideLines = new Map<number, Map<number, GuideLine>>();
+  const guideOutcomes = new Map<string, { depth: number; win: number }>();
   const moveGuideStatus = ref('');
   let moveGuideFen: string | null = null;
   let guideSearchId: number | null = null;
@@ -257,7 +258,7 @@ export const useGameStore = defineStore('game', () => {
       const move = formatEngineGuide(position, uci);
       if (!move) return [];
       seen.add(uci);
-      return [{ ...move, rank, winPercent: hintWinPercent(wdl) }];
+      return [{ ...move, rank, winPercent: hintWinPercent(wdl) ?? guideOutcomes.get(uci)?.win ?? null }];
     });
     guideResultFen.value = moveGuideFen;
     guideCandidates.value = candidates;
@@ -281,6 +282,7 @@ export const useGameStore = defineStore('game', () => {
     guideCandidates.value = [];
     moveGuideFen = null;
     guideLines.clear();
+    guideOutcomes.clear();
   }
 
   function cancelMoveGuide() {
@@ -544,8 +546,13 @@ export const useGameStore = defineStore('game', () => {
         if (guideSearchId !== null && payload.search_id === guideSearchId) {
           if (HINT_RANKS.some(n => n === rank) && typeof payload.pv?.[0] === 'string') {
             const depth = Number(payload.depth) || 0;
+            const uci: string = payload.pv[0];
+            const win = hintWinPercent(payload.wdl);
+            // A later bound-only line can omit WDL. Reuse only an exact estimate
+            // for this same move and search, never for a different rank or FEN.
+            if (win !== null && (guideOutcomes.get(uci)?.depth ?? -1) <= depth) guideOutcomes.set(uci, { depth, win });
             const batch = guideLines.get(depth) ?? new Map<number, GuideLine>();
-            batch.set(rank, { rank, uci: payload.pv[0], wdl: payload.wdl });
+            batch.set(rank, { rank, uci, wdl: payload.wdl });
             guideLines.set(depth, batch);
           }
           return;
