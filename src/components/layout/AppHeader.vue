@@ -37,7 +37,7 @@ const props=defineProps<{currentView:AppView}>();
 const emit=defineEmits<{ 'change-view':[view:AppView]; 'open-image':[] }>();
 const isXiangqi=computed(()=>['game','replay','study'].includes(props.currentView));
 const desktop=isTauri();
-const WindowControls=defineAsyncComponent(()=>import('./WindowControls.vue'));
+import WindowControls from './WindowControls.vue';
 const showWorkspace=ref(false);
 const initialEngine=ref<EngineGameId|null>(null);
 function openWorkspace(target:EngineGameId|null=null){initialEngine.value=target;showWorkspace.value=true;}
