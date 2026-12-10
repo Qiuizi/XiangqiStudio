@@ -30,8 +30,8 @@ const props=defineProps<{muted:boolean;desktop:boolean}>();
 const emit=defineEmits<{close:[];'set-muted':[muted:boolean];'open-pikafish':[];'open-game':[view:AppView]}>();
 const dialog=ref<HTMLDialogElement>();
 const rows=computed(()=>{
-  const labels=props.desktop?['Pikafish', 'Stockfish（可用本地程序）', '内置分析 / 本地 Rapfi', '内置分析 / 本地 KataGo']
-    :['浏览器内置搜索', 'Stockfish（浏览器）', '浏览器内置搜索', '浏览器内置分析'];
+  const labels=props.desktop?['Pikafish', 'Stockfish（可用本地程序）', '内置分析 / 本地 Rapfi', '内置分析 / 本地 KataGo', 'Egaroucid（可用本地程序）']
+    :['浏览器内置搜索', 'Stockfish（浏览器）', '浏览器内置搜索', '浏览器内置分析', '浏览器内置搜索'];
   return gameEntries.map((row,i)=>({...row,engine:labels[i]}));
 });
 function setAudio(event:Event){emit('set-muted',!(event.target as HTMLInputElement).checked);}
