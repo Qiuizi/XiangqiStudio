@@ -3,6 +3,8 @@ mod engine;
 mod katago;
 mod rapfi;
 mod western_chess;
+#[cfg(target_os = "windows")]
+mod windows_icon;
 
 use engine::{
     get_engine_options_internal, restart_engine_internal, search_position_internal,
@@ -240,6 +242,11 @@ pub fn run() {
     let reversi_exit = reversi_engine.clone();
 
     tauri::Builder::default()
+        .setup(|_app| {
+            #[cfg(target_os = "windows")]
+            windows_icon::install(_app);
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         .manage(engine_state)
         .manage(chess_engine)
