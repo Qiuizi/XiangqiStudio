@@ -1,5 +1,6 @@
 mod egaroucid;
 mod engine;
+mod engine_setup;
 mod katago;
 mod rapfi;
 mod western_chess;
@@ -254,6 +255,9 @@ pub fn run() {
         .manage(go_engine)
         .manage(reversi_engine)
         .invoke_handler(tauri::generate_handler![
+            engine_setup::engine_setup_plan,
+            engine_setup::engine_setup_install,
+            engine_setup::engine_setup_probe_uci,
             start_engine,
             search_position,
             stop_search,

@@ -21,6 +21,7 @@
           </span>
         </div>
 
+        <EngineSetupCard v-if="desktop" :key="selected" :game="selected" />
         <template v-if="selected==='game'">
           <fieldset v-if="desktop" class="setting-group">
             <legend>引擎配置</legend>
@@ -136,6 +137,7 @@
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { X, ArrowUpRight } from 'lucide-vue-next';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import EngineSetupCard from './EngineSetupCard.vue';
 import { gameEntries } from '../../core/appView';
 import { STOCKFISH_WEB_FILES } from '../../core/westernChess/stockfishWeb';
 import { STOCKFISH_NATIVE_RELEASE } from '../../core/westernChess/stockfishNative';

@@ -12,7 +12,7 @@
       </nav>
       <div class="toolbar">
         <button type="button" class="tool import-tool" aria-label="导入棋局图片" title="导入棋局图片" @click="$emit('open-image')"><ScanLine :size="17" /><span>识图</span></button>
-        <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="openWorkspace()">
+        <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="openWorkspace(currentEngineTarget)">
           <Settings :size="17" />
         </button>
         <button class="tool" type="button" :aria-label="soundMuted ? '开启音效' : '静音'" :aria-pressed="soundMuted" @click="toggleSound">
@@ -37,6 +37,7 @@ const props=defineProps<{currentView:AppView}>();
 const emit=defineEmits<{ 'change-view':[view:AppView]; 'open-image':[] }>();
 const isXiangqi=computed(()=>['game','replay','study'].includes(props.currentView));
 const desktop=isTauri();
+const currentEngineTarget=computed<EngineGameId|null>(()=>isXiangqi.value?"game":gameEntries.find(e=>e.view===props.currentView)?.view??null);
 import WindowControls from './WindowControls.vue';
 const showWorkspace=ref(false);
 const initialEngine=ref<EngineGameId|null>(null);

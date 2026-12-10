@@ -2,7 +2,7 @@
   <div class="game-view-container" :class="{ 'left-collapsed': isLeftCollapsed, 'right-collapsed': isRightCollapsed }">
     <header class="xiangqi-title"><h1>中国象棋</h1></header>
     <div class="move-guide">
-      <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide(previewFen)">
+      <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="toggleAiHints">
         <Lightbulb :size="15" aria-hidden="true" />
         {{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
       </button>
@@ -75,6 +75,8 @@
 </template>
 
 <script setup lang="ts">
+import { isTauri } from '@tauri-apps/api/core';
+import { requestEngineSettings } from '../stores/gameEnginePreferences';
 import RankedGuideList from '../components/chess/RankedGuideList.vue';
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { ChevronLeft, ChevronRight, Lightbulb } from 'lucide-vue-next';
@@ -88,6 +90,10 @@ import { XiangqiBoard } from '../core/chess/board';
 import type { Position } from '../core/chess/types';
 
 const gameStore = useGameStore();
+function toggleAiHints(){
+  if(isTauri()&&!gameStore.isEngineReady&&!gameStore.moveGuideEnabled){requestEngineSettings('game');return;}
+  gameStore.toggleMoveGuide(previewFen.value);
+}
 const analysisArrow = computed(() => gameStore.activeAnalysisFen === gameStore.currentFen ? gameStore.aiArrow : null);
 const isLeftCollapsed = ref(false);
 const isRightCollapsed = ref(false);
