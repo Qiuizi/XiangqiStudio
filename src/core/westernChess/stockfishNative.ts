@@ -5,6 +5,7 @@ export const STOCKFISH_NATIVE_RELEASE = 'https://github.com/official-stockfish/S
 export const STOCKFISH_NATIVE_NAME = 'Stockfish 19 完整版';
 
 export interface NativeSearchOptions {
+  startFen?: string;
   threads?: number;
   hashMb?: number;
   moveTimeMs?: number;

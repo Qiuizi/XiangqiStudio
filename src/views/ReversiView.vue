@@ -77,6 +77,7 @@ import { Lightbulb, RotateCcw, ScanLine, Undo2 } from 'lucide-vue-next';
 import PositionTrend from '../components/chess/PositionTrend.vue';
 import { countReversi, createReversi, placeReversi, reversiCoordinate, reversiMoves, type ReversiCell, type ReversiState } from '../core/reversi';
 import { runBrowserReversiAnalysis } from '../core/reversiBrowser';
+import { importedBoard, reversiPositionFromImage, type ImportedBoard } from '../core/importedBoard';
 import { runNativeReversiAnalysis } from '../core/reversiEngine';
 import { requestEngineSettings, useReversiEngineSettings } from '../stores/gameEnginePreferences';
 import type { ReversiCandidate, ReversiSearchResult } from '../core/reversiSearch';
@@ -295,7 +296,29 @@ watch([source,nativePath,level],()=>{
   stop();attempted.clear();fullSearches=new WeakSet();samples.value=new Map();
   hintReports.value=new Map();hintError.value=null;problem.value='';schedule();
 },{flush:'sync'});
-onActivated(()=>{visible=true;schedule();});
+function applyImportedPosition(board:ImportedBoard|null) {
+  if(!visible||board?.game!=='reversi')return;
+  importedBoard.value=null;
+  try {
+    const next=reversiPositionFromImage(board);
+    stop();
+    mode.value='local';
+    previewStep.value=null;
+    history.value=[next];
+    samples.value=new Map();
+    attempted.clear();
+    fullSearches=new WeakSet();
+    hintReports.value=new Map();
+    hintError.value=null;
+    problem.value='';
+    focusIndex.value=reversiMoves(next.board,next.turn)[0]?.index??19;
+    schedule();
+  } catch(failure) {
+    problem.value=failure instanceof Error?failure.message:String(failure);
+  }
+}
+watch(importedBoard,applyImportedPosition,{immediate:true});
+onActivated(()=>{visible=true;applyImportedPosition(importedBoard.value);schedule();});
 onDeactivated(()=>{visible=false;if(runningStep.value!==null)attempted.delete(runningStep.value);stop();});
 onBeforeUnmount(()=>{visible=false;stop();});
 </script>

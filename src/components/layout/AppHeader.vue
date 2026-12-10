@@ -11,6 +11,7 @@
           @click="$emit('change-view', entry.view)">{{ entry.name }}</button>
       </nav>
       <div class="toolbar">
+        <button type="button" class="tool import-tool" aria-label="导入棋局图片" title="导入棋局图片" @click="$emit('open-image')"><ScanLine :size="17" /><span>识图</span></button>
         <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="openWorkspace()">
           <Settings :size="17" />
         </button>
@@ -27,16 +28,16 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, nextTick, ref, watch} from 'vue';
 import {isTauri} from '@tauri-apps/api/core';
-import {Settings, Volume2, VolumeX} from 'lucide-vue-next';
+import {ScanLine, Settings, Volume2, VolumeX} from 'lucide-vue-next';
 import {sound} from '../../core/sound';
 import {engineSettingsRequest, type EngineGameId} from '../../stores/gameEnginePreferences';
 import {gameEntries, type AppView} from '../../core/appView';
 const brandIcon = `${import.meta.env.BASE_URL}xiangqi.svg`;
 const props=defineProps<{currentView:AppView}>();
-const emit=defineEmits<{ 'change-view':[view:AppView] }>();
+const emit=defineEmits<{ 'change-view':[view:AppView]; 'open-image':[] }>();
 const isXiangqi=computed(()=>['game','replay','study'].includes(props.currentView));
 const desktop=isTauri();
-const WindowControls=defineAsyncComponent(()=>import('./WindowControls.vue'));
+import WindowControls from './WindowControls.vue';
 const showWorkspace=ref(false);
 const initialEngine=ref<EngineGameId|null>(null);
 function openWorkspace(target:EngineGameId|null=null){initialEngine.value=target;showWorkspace.value=true;}
@@ -72,7 +73,7 @@ function openNativeSettings(){showWorkspace.value=false;showSettingsModal.value=
   font-size: 16px; font-weight: 650; letter-spacing: .025em; white-space: nowrap; }
 .app-chrome:has(.desktop-titlebar) .brand { min-height: 44px; }
 .brand img { display: block; width: 24px; height: 24px; flex: none; }
-.game-tabs { display: flex; gap: clamp(18px, 3vw, 34px); }
+.game-tabs { display: flex; gap: clamp(2px, .5vw, 8px); align-items:center; padding: 4px; }
 .game-tabs button { position: relative; padding: 0 10px; font: inherit; font-size: 13px; white-space: nowrap;
   align-self: center; color: var(--paper-muted); min-height: 34px; border-radius: 8px; }
 .game-tabs button:hover { color: var(--paper-ink); background: #f1f1eb; }
@@ -80,6 +81,8 @@ function openNativeSettings(){showWorkspace.value=false;showSettingsModal.value=
 .toolbar { display: flex; gap: 3px; align-items: center; justify-self: end; }
 .tool { display: grid; place-items: center; width: 37px; height: 36px; border-radius: 8px; }
 .tool:hover { background: var(--paper-wash); }
+.import-tool { width:auto; display:flex; gap:5px; padding:0 8px; color:var(--paper-accent); font:650 13px var(--ui-font); }
+.game-tabs button:focus-visible,.tool:focus-visible { outline:2px solid var(--paper-accent); outline-offset:1px; }
 @media(max-width:720px) {
   .app-header { grid-template-columns: 1fr auto; padding: 0 16px; gap: 0 8px; }
   .brand { min-height: 54px; }

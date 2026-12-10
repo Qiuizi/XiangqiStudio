@@ -3,7 +3,9 @@
     <AppHeader 
       :current-view="currentView"
       @change-view="onHeaderChangeView"
+      @open-image="imageOpen = true"
     />
+    <BoardImageImport v-if="imageOpen" :game="importGame" @close="imageOpen=false" @apply="applyImageBoard" />
 
     <nav v-if="isXiangqi" class="xiangqi-subnav" aria-label="中国象棋模式">
       <button
@@ -50,6 +52,9 @@ import { isTauri } from '@tauri-apps/api/core';
 import type { AppView } from './core/appView';
 import { useGameStore } from './stores/gameStore';
 import AppHeader from './components/layout/AppHeader.vue';
+import { importedBoard, validateImportedBoard, type BoardImageGame, type ImportedBoard } from './core/importedBoard';
+import { validatePositionBeforeEngine } from './core/chess/validation';
+const BoardImageImport = defineAsyncComponent(() => import('./components/layout/BoardImageImport.vue'));
 import LobbyView from './views/LobbyView.vue';
 const GameView = defineAsyncComponent(() => import('./views/GameView.vue'));
 
@@ -70,6 +75,28 @@ const xiangqiModes = [
 ] as const;
 const isXiangqi = computed(() => xiangqiModes.some(mode => mode.id === currentView.value));
 const gameStore = useGameStore();
+const imageOpen=ref(false);
+const targets:Record<BoardImageGame,AppView>={xiangqi:'study',western:'westernChess',gomoku:'gomoku',go:'go',reversi:'reversi'};
+const importGame=computed<BoardImageGame>(()=>currentView.value==='westernChess'?'western':currentView.value==='go'||currentView.value==='gomoku'||currentView.value==='reversi'?currentView.value:'xiangqi');
+async function applyImageBoard(position:ImportedBoard, done:(problem?:string)=>void){
+  try {
+    if(position.game==='xiangqi'){
+      const layout=position.cells.map(row=>row.map(p=>p??'.').join('').replace(/\.+/g, run=>String(run.length))).join('/');
+      const fen=layout+(position.turn==='light'?' w':' b')+' - - 0 1';
+      const result=validatePositionBeforeEngine(fen);
+      if(!result.valid){done(result.reason??'请检查棋盘。');return;}
+      await gameStore.enterStudyMode('manual');
+      currentView.value='study';
+      await gameStore.importNewPosition(fen);
+    }else{
+      const problem=validateImportedBoard(position);
+      if(problem){done(problem);return;}
+      onHeaderChangeView(targets[position.game]);
+      importedBoard.value=position;
+    }
+    done();imageOpen.value=false;
+  }catch(e){done(e instanceof Error?e.message:'导入失败，请检查局面。');}
+}
 
 function onHeaderChangeView(view: AppView) {
   currentView.value = view;

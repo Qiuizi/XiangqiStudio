@@ -20,6 +20,7 @@ export interface StockfishResult {
   lines: AnalysisLine[];
 }
 interface SearchOptions {
+  startFen?: string;
   moves: readonly string[];
   ms: number;
   skill?: number;
@@ -111,7 +112,8 @@ export function searchStockfish(options: SearchOptions): Promise<StockfishResult
         } else if (phase === 'ready' && line === 'readyok') {
           phase = 'search';
           armTimeout(time + 10000, 'Stockfish 本次搜索超时，请重试。');
-          worker.postMessage(options.moves.length ? `position startpos moves ${options.moves.join(' ')}` : 'position startpos');
+          const start = options.startFen ? 'fen ' + options.startFen : 'startpos';
+          worker.postMessage('position '+start+(options.moves.length ? ' moves '+options.moves.join(' ') : ''));
           worker.postMessage(`go movetime ${time}`);
         } else if (phase === 'search' && line.startsWith('bestmove ')) {
           const text = line.split(/\s+/)[1];

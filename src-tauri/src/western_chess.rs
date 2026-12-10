@@ -25,6 +25,7 @@ pub struct StockfishOptions {
     /// A missing time limit uses UCI "go infinite"; Finish requests UCI "stop".
     pub move_time_ms: Option<u32>,
     pub multi_pv: Option<u16>,
+    pub start_fen: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -69,6 +70,7 @@ impl StockfishService {
         if moves.len() > 4096 || moves.iter().any(|m| !is_uci_move(m)) {
             return Err("棋谱包含无效的 UCI 走法，或超过 4096 个半回合。".into());
         }
+        let position = position_command(options.start_fen.as_deref(), &moves)?;
         let path = PathBuf::from(executable);
         if !path.is_absolute() || !path.is_file() {
             return Err("未找到桌面 Stockfish。请选择已解压的官方可执行文件（绝对路径）。".into());
@@ -85,10 +87,50 @@ impl StockfishService {
             }
             *active = Some((request_id, sender));
         }
-        let result = run_stockfish(path, &moves, options, receiver, on_info).await;
+        let result = run_stockfish(path, &position, options, receiver, on_info).await;
         *self.active.lock().await = None;
         result
     }
+}
+
+fn position_command(fen: Option<&str>, moves: &[String]) -> Result<String, String> {
+    let start = if let Some(fen) = fen {
+        let malformed = || "导入棋盘的 FEN 无效。".to_string();
+        // Only accept the canonical snapshot with no unknown rights or clocks,
+        // and never pass unvalidated text to the engine's command stream.
+        let fields: Vec<&str> = fen.split(' ').collect();
+        let [board, "w" | "b", "-", "-", "0", "1"] = fields.as_slice() else { return Err(malformed()); };
+        let rows: Vec<&str> = board.split('/').collect();
+        if rows.len() != 8 || board.bytes().filter(|&p| p == b'K').count() != 1 ||
+            board.bytes().filter(|&p| p == b'k').count() != 1 {
+            return Err(malformed());
+        }
+        for (rank, row) in rows.iter().enumerate() {
+            let mut width = 0;
+            for piece in row.bytes() {
+                width += match piece {
+                    b'1'..=b'8' => (piece-b'0') as usize,
+                    b'p' | b'P' if rank == 0 || rank == 7 => return Err(malformed()),
+                    b'p' | b'P' | b'n' | b'N' | b'b' | b'B' | b'r' | b'R' | b'q' | b'Q' | b'k' | b'K' => 1,
+                    _ => return Err(malformed()),
+                };
+            }
+            if width != 8 { return Err(malformed()); }
+        }
+        format!("fen {fen}")
+    } else { "startpos".to_owned() };
+    let suffix = if moves.is_empty() { String::new() } else { format!(" moves {}", moves.join(" ")) };
+    Ok(format!("position {start}{suffix}\n"))
+}
+
+#[cfg(test)]
+#[test]
+fn stockfish_position_command_preserves_snapshot_and_blocks_malformed_input() {
+    let fen = "4k3/8/8/8/8/8/4P3/4K2R w - - 0 1";
+    assert_eq!(position_command(None, &["e2e4".into()]).unwrap(), "position startpos moves e2e4\n");
+    assert_eq!(position_command(Some(fen), &["e2e4".into()]).unwrap(), format!("position fen {fen} moves e2e4\n"));
+    assert!(position_command(Some("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1"), &[]).is_err());
+    assert!(position_command(Some("4k3/8/8/8/8/8/4P3/4K2R w - - 0 1\nquit"), &[]).is_err());
 }
 
 fn is_uci_move(m: &str) -> bool {
@@ -188,7 +230,7 @@ async fn deadline(at: Option<Instant>) {
     else { std::future::pending::<()>().await; }
 }
 async fn run_stockfish(
-    path: PathBuf, moves: &[String], options: StockfishOptions,
+    path: PathBuf, position: &str, options: StockfishOptions,
     mut control: watch::Receiver<Control>, on_info: impl Fn(String) + Send + Sync,
 ) -> Result<String, String> {
     if options.move_time_ms == Some(0) {
@@ -222,9 +264,7 @@ async fn run_stockfish(
                 }
             }
         }
-        let position = if moves.is_empty() { "position startpos\n".to_owned() }
-            else { format!("position startpos moves {}\n", moves.join(" ")) };
-        send(&mut input, &position).await?;
+        send(&mut input, position).await?;
         let search = options.move_time_ms.map(|ms| format!("go movetime {ms}\n")).unwrap_or_else(|| "go infinite\n".to_owned());
         send(&mut input, &search).await?;
 
@@ -287,7 +327,7 @@ mod tests {
     async fn gets_full_strength_timed_move_and_gracefully_finishes_infinite_multipv() {
         let file = std::env::var("STOCKFISH_TEST_EXE").expect("set STOCKFISH_TEST_EXE");
         let service = StockfishService::default();
-        let options = StockfishOptions { threads:Some(2), hash_mb:Some(64), move_time_ms:Some(200), multi_pv:None };
+        let options = StockfishOptions { threads:Some(2), hash_mb:Some(64), move_time_ms:Some(200), multi_pv:None, start_fen:None };
         let mv = service.search(file.clone(), vec!["e2e4".into()], options, 1, |_|{}).await.unwrap();
         assert!(is_uci_move(&mv));
         assert_ne!(mv, "e2e4");
@@ -297,7 +337,7 @@ mod tests {
         let engine = service.clone();
         let task = tokio::spawn(async move {
             engine.search(file, vec!["d2d4".into()], StockfishOptions {
-                threads:Some(2), hash_mb:Some(64), move_time_ms:None, multi_pv:Some(3)
+                threads:Some(2), hash_mb:Some(64), move_time_ms:None, multi_pv:Some(3), start_fen:None
             }, 2, move |line| {task_log.lock().unwrap().push(line);}).await
         });
         timeout(Duration::from_secs(20), async {

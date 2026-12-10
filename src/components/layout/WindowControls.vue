@@ -3,7 +3,7 @@
     <div class="desktop-titlebar">
       <div class="titlebar-drag" data-tauri-drag-region aria-hidden="true"/>
       <div class="window-actions" role="group" aria-label="窗口控制">
-        <button type="button" class="window-action close" aria-label="关闭窗口" title="关闭窗口" @click="run('close')">
+        <button type="button" class="window-action close" aria-label="关闭窗口" title="关闭窗口 (Alt+F4)" @click="run('close')">
           <svg viewBox="0 0 10 10" aria-hidden="true"><path d="m2.4 2.4 5.2 5.2m0-5.2L2.4 7.6"/></svg>
         </button>
         <button type="button" class="window-action minimize" aria-label="最小化窗口" title="最小化窗口" @click="run('minimize')">
@@ -32,7 +32,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0];
 const edges = ['North', 'East', 'South', 'West', 'NorthEast', 'SouthEast', 'SouthWest', 'NorthWest'] as const;
-const frameless = ref(false);
+const frameless = ref(isTauri());
 const maximized = ref(false);
 const actionError = ref('');
 let windowHandle: ReturnType<typeof getCurrentWindow> | undefined;
@@ -52,13 +52,14 @@ onMounted(async () => {
   try {
     windowHandle = getCurrentWindow();
     const decorated = await windowHandle.isDecorated();
-    if (decorated || unmounted) return;
+    if (unmounted) return;
+    if (decorated) { frameless.value = false; return; }
     frameless.value = true;
     await syncMaximized();
     const off = await windowHandle.onResized(() => { void syncMaximized(); });
     if (unmounted) off();
     else unlistenResize = off;
-  } catch { /* The browser and OS-managed windows keep their existing chrome. */ }
+  } catch { /* A failed capability query must not hide the desktop close button. */ }
 });
 
 onBeforeUnmount(() => {
@@ -144,7 +145,7 @@ function resize(direction: ResizeDirection) {
   opacity: 0;
   pointer-events: none;
 }
-.window-actions:hover svg, .window-action:focus-visible svg { opacity: 1; }
+.window-action.close svg, .window-actions:hover svg, .window-action:focus-visible svg { opacity: 1; }
 .window-action:active::before { filter: brightness(.83); }
 .window-action:focus-visible { outline-offset: -1px; }
 .resize-edges { position: fixed; inset: 0; z-index: 200; pointer-events: none; }
