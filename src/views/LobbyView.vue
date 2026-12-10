@@ -39,4 +39,17 @@ h1 { font: 650 clamp(38px, 6vw, 66px)/1.08 var(--ui-font); letter-spacing: -.04e
   h1 { margin-bottom: 19px; }
 }
 @media(prefers-reduced-motion:reduce) { .board-preview { transition: none; } }
+
+.room {
+  align-self: start; overflow: hidden; border: 1px solid #d8dfd5; border-radius: 14px;
+  background: #fcfdf9; box-shadow: 0 2px 6px #2943350d;
+  transition: box-shadow .18s ease, border-color .18s ease;
+}
+.room .board-preview { border-bottom: 1px solid #243b2c13; }
+.room:hover { border-color: #b6c8b8; box-shadow: 0 6px 17px #2943351a; }
+.room .name { padding: 11px 12px; border: 0; font-weight: 650; line-height: 1.3; }
+.room .name svg { border-radius: 50%; padding: 3px; width: 20px; height: 20px; background: #e9f0e9; }
+.room:focus-visible { outline: 2px solid var(--paper-accent); outline-offset: 3px; }
+@media(max-width:380px) { .room .name { padding-inline: 8px; font-size: 14px; } }
+@media(prefers-reduced-motion:reduce) { .room { transition: none; } }
 </style>

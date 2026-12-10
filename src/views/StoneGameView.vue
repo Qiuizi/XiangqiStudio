@@ -61,7 +61,7 @@
           <label>对局模式<select aria-label="对局模式" v-model="mode" :disabled="reviewing" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
           <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" :disabled="reviewing" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
         </div>
-        <section v-if="hintsOn && (analysisBusy || analysisRows.length || analysisMessage || !hintReady)" class="analysis-results" aria-label="分析结果" aria-live="polite">
+        <section v-if="hintsOn && (analysisBusy || visibleAnalysisRows.length || analysisMessage || !hintReady)" class="analysis-results" aria-label="分析结果" aria-live="polite">
           <h2>推荐落点</h2>
           <div v-if="!hintReady" class="hint-setup">
             <p>配置好引擎后，就能查看 AI 推荐。</p>
@@ -69,8 +69,8 @@
           </div>
           <p v-else-if="analysisBusy">正在分析当前局面…</p>
           <p v-else-if="analysisMessage">{{ analysisMessage }}</p>
-          <ol v-if="analysisRows.length">
-            <li v-for="(r,i) in analysisRows" :key="i">
+          <ol v-if="visibleAnalysisRows.length">
+            <li v-for="(r,i) in visibleAnalysisRows" :key="i">
               <span class="analysis-rank">{{ i+1 }} 选</span><strong>{{ r.x===null || r.y===null ? '停一手' : labelPoint(r.x,r.y) }}</strong>
               <span v-if="engine==='katago' && r.winrate!==undefined">行棋方胜率 {{ (r.winrate*100).toFixed(1) }}% · {{ r.visits }} 次访问<span v-if="r.scoreLead!==undefined"> · 预计领先 {{ r.scoreLead.toFixed(1) }} 目</span></span>
               <div v-else-if="engine==='rapfi'">
@@ -98,6 +98,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
+import { storeToRefs } from 'pinia';
+import { useAiHintsStore } from '../stores/aiHintsStore';
 import { newGo, playGo, passGo, scoreGo, groupAt } from '../core/go';
 import { newGomoku, playGomoku } from '../core/gomoku';
 import { sound } from '../core/sound';
@@ -134,7 +136,7 @@ const busy=ref(false);
 const recordList=ref<HTMLOListElement>();
 const desktop=isTauri();
 const {engine,files,nativeSearch}=useStoneEngineSettings(props.kind,desktop);
-const hintsOn=ref(false);
+const { enabled: hintsOn }=storeToRefs(useAiHintsStore());
 const analysisBusy=ref(false),analysisMessage=ref(''),analysisRows=shallowRef<StoneCandidate[]>([]);
 const nativeTrendAvailable=computed(()=>engine.value==='katago'||engine.value==='rapfi');
 const trendMode=ref<'engine'|'board'>(nativeTrendAvailable.value?'engine':'board');
@@ -153,13 +155,18 @@ const trendPoints=computed<TrendPoint[]>(()=>{
 const trendSpan=computed(()=>trendPoints.value.reduce((n,p)=>Math.max(n,Math.abs(p.value)),3));
 const trendMin=computed(()=>engineTrend.value?0:-trendSpan.value);
 const trendMax=computed(()=>engineTrend.value?100:trendSpan.value);
-const candidateRank=computed(()=>new Map(analysisRows.value.flatMap((r,i)=>{
+const analysisPosition=shallowRef<StoneSession|null>(null);
+const analysisSettingsKey=computed(()=>JSON.stringify([engine.value,files.value,nativeSearch.value]));
+const analysisResultKey=ref('');
+const visibleAnalysisRows=computed(()=>hintsOn.value&&analysisPosition.value===visibleSession.value&&
+  analysisSettingsKey.value===analysisResultKey.value?analysisRows.value:[]);
+const candidateRank=computed(()=>new Map(visibleAnalysisRows.value.flatMap((r,i)=>{
   return r.x!==null&&r.y!==null? [[r.y*size.value+r.x,i+1] as const]:[];
 })));
 let mover:AbortController|null=null, analysis:AbortController|null=null, active=true;
 let hintTimer:ReturnType<typeof setTimeout>|undefined;
 function clearAnalysis(){
-  clearTimeout(hintTimer);analysis?.abort();analysis=null;analysisBusy.value=false;analysisRows.value=[];analysisMessage.value='';
+  clearTimeout(hintTimer);analysis?.abort();analysis=null;analysisBusy.value=false;analysisRows.value=[];analysisPosition.value=null;analysisResultKey.value='';analysisMessage.value='';
 }
 const livePending=ref(false);
 const liveReady=computed(()=>nativeTrendAvailable.value&&!!files.value.executable.trim()&&
@@ -237,11 +244,12 @@ function rankedCandidates(position:StoneSession,candidates:StoneCandidate[]){
   }).slice(0,3);
 }
 async function analyze(){
-  const position=visibleSession.value, step=viewStep.value, source=engine.value;
+  const position=visibleSession.value, step=viewStep.value, source=engine.value, config=analysisSettingsKey.value;
   const req=new AbortController();analysis=req;
   try{
     const report=await runStoneAnalysisReport(position,source,{...files.value},req.signal,nativeSearch.value);
-    if(analysis!==req||req.signal.aborted||!hintsOn.value||!active||visibleSession.value!==position)return;
+    if(analysis!==req||req.signal.aborted||!hintsOn.value||!active||visibleSession.value!==position||config!==analysisSettingsKey.value)return;
+    analysisPosition.value=position;analysisResultKey.value=config;
     analysisRows.value=rankedCandidates(position,report.candidates);
     if(!analysisRows.value.length)analysisMessage.value='当前没有可显示的推荐落点。';
     recordStoneSample(position,step,source,report);

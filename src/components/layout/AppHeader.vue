@@ -1,20 +1,23 @@
 <template>
-  <header class="app-header">
-    <button class="brand" type="button" aria-label="返回棋类大厅" @click="$emit('change-view', 'lobby')">
-      <img :src="brandIcon" width="30" height="30" alt="" /><span>CEL</span>
-    </button>
-    <nav class="game-tabs" aria-label="棋种">
-      <button v-for="entry in gameEntries" :key="entry.view" type="button"
-        :aria-current="(entry.view === 'game' ? isXiangqi : currentView === entry.view) ? 'page' : undefined"
-        @click="$emit('change-view', entry.view)">{{ entry.name }}</button>
-    </nav>
-    <div class="toolbar">
-      <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="openWorkspace()">
-        <Settings :size="17" />
+  <header class="app-chrome">
+    <WindowControls v-if="desktop" />
+    <div class="app-header">
+      <button class="brand" type="button" aria-label="返回棋类大厅" @click="$emit('change-view', 'lobby')">
+        <img :src="brandIcon" width="24" height="24" alt="" /><span>CEL</span>
       </button>
-      <button class="tool" type="button" :aria-label="soundMuted ? '开启音效' : '静音'" :aria-pressed="soundMuted" @click="toggleSound">
-        <VolumeX v-if="soundMuted" :size="18"/><Volume2 v-else :size="18"/>
-      </button>
+      <nav class="game-tabs" aria-label="棋种">
+        <button v-for="entry in gameEntries" :key="entry.view" type="button"
+          :aria-current="(entry.view === 'game' ? isXiangqi : currentView === entry.view) ? 'page' : undefined"
+          @click="$emit('change-view', entry.view)">{{ entry.name }}</button>
+      </nav>
+      <div class="toolbar">
+        <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="openWorkspace()">
+          <Settings :size="17" />
+        </button>
+        <button class="tool" type="button" :aria-label="soundMuted ? '开启音效' : '静音'" :aria-pressed="soundMuted" @click="toggleSound">
+          <VolumeX v-if="soundMuted" :size="18"/><Volume2 v-else :size="18"/>
+        </button>
+      </div>
     </div>
     <WorkspaceSettings v-if="showWorkspace" :desktop="desktop" :muted="soundMuted" :initial-engine="initialEngine" @close="closeWorkspace"
       @set-muted="setMuted" @open-pikafish="openNativeSettings"/>
@@ -33,6 +36,7 @@ const props=defineProps<{currentView:AppView}>();
 const emit=defineEmits<{ 'change-view':[view:AppView] }>();
 const isXiangqi=computed(()=>['game','replay','study'].includes(props.currentView));
 const desktop=isTauri();
+const WindowControls=defineAsyncComponent(()=>import('./WindowControls.vue'));
 const showWorkspace=ref(false);
 const initialEngine=ref<EngineGameId|null>(null);
 function openWorkspace(target:EngineGameId|null=null){initialEngine.value=target;showWorkspace.value=true;}
@@ -49,33 +53,39 @@ function closeWorkspace(){showWorkspace.value=false;initialEngine.value=null;voi
 function openNativeSettings(){showWorkspace.value=false;showSettingsModal.value=true;}
 </script>
 <style scoped>
+.app-chrome {
+  --chrome-fill: #f6f5f1;
+  --chrome-toolbar: #fcfbf8;
+  flex: none;
+  background: var(--chrome-fill);
+  border-bottom: 1px solid var(--paper-line);
+}
 .app-header {
   flex: none; display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px;
   align-items: stretch; min-width: 0; padding: 0 max(24px, calc((100vw - 1160px) / 2));
-  border-bottom: 1px solid var(--paper-line); background: var(--paper-surface);
+  background: var(--chrome-toolbar);
 }
 .brand,.tool,.game-tabs button {
   cursor: pointer; border: 0; color: var(--paper-ink); background: none;
 }
-.brand { display: flex; align-items: center; justify-self: start; gap: 10px; padding: 0; min-height: 60px;
+.brand { display: flex; align-items: center; justify-self: start; gap: 10px; padding: 0; min-height: 52px;
   font-size: 16px; font-weight: 650; letter-spacing: .025em; white-space: nowrap; }
-.brand img { display: block; }
+.app-chrome:has(.desktop-titlebar) .brand { min-height: 44px; }
+.brand img { display: block; width: 24px; height: 24px; flex: none; }
 .game-tabs { display: flex; gap: clamp(18px, 3vw, 34px); }
-.game-tabs button { position: relative; padding: 0 2px; font: inherit; font-size: 14px; white-space: nowrap;
-  color: var(--paper-muted); min-height: 44px; }
-.game-tabs button:hover { color: var(--paper-ink); }
-.game-tabs button[aria-current="page"] { color: var(--paper-ink); font-weight: 650; }
-.game-tabs button[aria-current="page"]::after { content: ''; position: absolute; left: 1px; right: 1px; bottom: -1px;
-  height: 2px; background: var(--paper-accent); border-radius: 1px 1px 0 0; }
+.game-tabs button { position: relative; padding: 0 10px; font: inherit; font-size: 13px; white-space: nowrap;
+  align-self: center; color: var(--paper-muted); min-height: 34px; border-radius: 8px; }
+.game-tabs button:hover { color: var(--paper-ink); background: #f1f1eb; }
+.game-tabs button[aria-current="page"] { color: var(--paper-ink); background: #e8ebe4; font-weight: 650; }
 .toolbar { display: flex; gap: 3px; align-items: center; justify-self: end; }
-.tool { display: grid; place-items: center; width: 40px; height: 42px; border-radius: 7px; }
+.tool { display: grid; place-items: center; width: 37px; height: 36px; border-radius: 8px; }
 .tool:hover { background: var(--paper-wash); }
 @media(max-width:720px) {
   .app-header { grid-template-columns: 1fr auto; padding: 0 16px; gap: 0 8px; }
   .brand { min-height: 54px; }
   .toolbar { grid-column: 2; grid-row: 1; }
   .game-tabs { grid-column: 1/-1; grid-row: 2; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; }
-  .game-tabs button { min-height: 42px; }
-  .game-tabs button[aria-current="page"]::after { left: 10%; right: 10%; }
+  .game-tabs { margin-bottom: 6px; }
+  .game-tabs button { min-height: 36px; padding-inline: 2px; }
 }
 </style>

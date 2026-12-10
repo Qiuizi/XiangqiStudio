@@ -175,4 +175,26 @@ onBeforeUnmount(()=>dialog.value?.close());
 .setting-line input:checked{background:var(--paper-accent);border-color:var(--paper-accent)}.setting-line input:checked::before{left:19px;background:#fff}
 .settings :is(input,select,button,a):focus-visible{outline:2px solid var(--paper-accent);outline-offset:2px}
 @media(max-width:400px){.settings-body{padding-inline:12px}.settings-header{padding-inline:12px}.engine-form{padding:11px}.game-list button{font-size:12px}}
+
+/* A quiet, grouped settings sheet that matches the custom desktop toolbar. */
+.settings{
+ inline-size:min(594px,calc(100% - 24px));border-color:#cbd4ce;border-radius:18px;
+ background:#fafbf9;color:#1d2a22;box-shadow:0 22px 65px #1c302437,0 2px 7px #1a2b2414;
+}
+.settings::backdrop{background:#18251e5c}
+.settings-header{padding:14px 22px;background:#fafbf9ee;border-color:#e3e8e2}
+.settings-header h2{font-size:20px;letter-spacing:-.03em}
+.settings-body{padding:18px 22px 23px;gap:20px}
+.settings-body h3{font-size:15px;letter-spacing:-.015em}
+.setting-line{min-height:42px;border-color:#e1e7df}
+.settings .close{border-radius:50%;min-height:30px;width:30px;background:#edf0ec;color:#526158}
+.settings .close:hover{background:#e0e7e0}
+.game-list{gap:2px;padding:3px;background:#e9eee9;border:1px solid #dce5dd;border-radius:10px}
+.game-list button{min-height:34px;padding-inline:2px;border-color:transparent;color:#53645a;border-radius:7px}
+.game-list button:hover{background:#f6f8f5;color:#243d30}
+.game-list button[aria-pressed=true]{background:#fff;border-color:#dce5dc;color:#1a503a;font-weight:700;box-shadow:0 1px 3px #273f2d18}
+.engine-form{margin-top:10px;padding:14px;background:#f4f7f3;border-color:#e0e8df;border-radius:12px}
+.engine-form :is(select,input:not([type=range])){border-color:#d5dfd6;background:#fff;border-radius:8px}
+.engine-form label{gap:6px}
+@media(max-width:400px){.settings-header,.settings-body{padding-inline:12px}.engine-form{padding:10px}.game-list button{font-size:12px}}
 </style>

@@ -7,7 +7,7 @@
   --paper-wash: #e5e9df;
   --paper-accent: #365b4b;
   --paper-wood: #eac58b;
-  --ui-font: "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
+  --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
   --paper-serif: "Noto Serif CJK SC", "Songti SC", SimSun, serif;
   --section-title: 650 clamp(26px, 3.1vw, 38px)/1.16 var(--ui-font);
   color: var(--paper-ink); background: var(--paper); color-scheme: light;

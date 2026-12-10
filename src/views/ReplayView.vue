@@ -275,7 +275,8 @@ const gameStore = useGameStore();
 const replayStore = useReplayStore();
 const replayFen = computed(()=>replayStore.currentNode?.fen ?? null);
 watch(replayFen,gameStore.setMoveGuidePosition);
-onBeforeUnmount(gameStore.cancelMoveGuide);
+onMounted(()=>gameStore.activateMoveGuide(replayFen.value));
+onBeforeUnmount(gameStore.suspendMoveGuide);
 
 const isFlipped = ref<boolean>(false);
 const mainlineSteps=computed(()=>{let step=0;let node=replayStore.treeNodes[replayStore.rootId];while(node?.childrenIds[0]){step++;node=replayStore.treeNodes[node.childrenIds[0]];}return step;});

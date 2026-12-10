@@ -159,6 +159,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
+import { storeToRefs } from 'pinia';
+import { useAiHintsStore } from '../stores/aiHintsStore';
 import { Chess, type Move, type Square } from 'chess.js';
 import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
@@ -575,7 +577,7 @@ async function playEngine() {
     }
   }
 }
-const hintsOn = ref(false);
+const { enabled: hintsOn } = storeToRefs(useAiHintsStore());
 const hintBusy = ref(false);
 const hints = shallowRef<{ key: string; picks: WesternHint[] } | null>(null);
 const hintError = ref('');
@@ -668,7 +670,7 @@ function scheduleHints() {
   if (!hintsOn.value) return;
   hintTimer = setTimeout(() => void searchHints(), 70);
 }
-watch([hintsOn, hintPosition, busy, analyzing, over, pendingPromotion], scheduleHints, { flush: 'post' });
+watch([hintsOn, hintPosition, busy, analyzing, over, pendingPromotion], scheduleHints, { immediate: true, flush: 'post' });
 watch([analysisEngine, executable, threads, hashMb, nativePlayLimit, nativePlaySeconds, skill], () => {
   // A Settings edit during a computer turn must not let the previous engine play.
   if (enabledEngine.value && turn.value === 'b' && !over.value) {
