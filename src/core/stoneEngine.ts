@@ -41,12 +41,21 @@ function askWorker(session:StoneSession, purpose:'move'|'analysis', id:number, s
     catch(error){fail(new Error(String(error)));}
   });
 }
-async function native<T>(command:string, cancel:string, params:Record<string,unknown>, id:number, signal:AbortSignal):Promise<T>{
-  if(signal.aborted)throw new DOMException('已取消','AbortError');
-  const abort=()=>{void invoke(cancel,{requestId:id}).catch(()=>{});};
-  signal.addEventListener('abort',abort,{once:true});
-  try { return await invoke<T>(command,{...params,requestId:id}); }
-  finally{signal.removeEventListener('abort',abort);}
+// Rapfi and KataGo each own a single native slot. Wait for the cancelled
+// search to release it before a higher-priority manual or bot request starts.
+const nativeQueue = new Map<string, Promise<unknown>>();
+function native<T>(command:string, cancel:string, params:Record<string,unknown>, id:number, signal:AbortSignal):Promise<T>{
+  const result=(nativeQueue.get(cancel)??Promise.resolve()).then(async()=>{
+    if(signal.aborted)throw new DOMException('已取消','AbortError');
+    const abort=()=>{void invoke(cancel,{requestId:id}).catch(()=>{});};
+    signal.addEventListener('abort',abort,{once:true});
+    try { return await invoke<T>(command,{...params,requestId:id}); }
+    finally{signal.removeEventListener('abort',abort);}
+  });
+  const settled=result.catch(()=>{});
+  nativeQueue.set(cancel,settled);
+  void settled.then(()=>{if(nativeQueue.get(cancel)===settled)nativeQueue.delete(cancel);});
+  return result;
 }
 async function askRapfi(game:GomokuState, source:StoneEngine, files:EngineFiles, id:number, signal:AbortSignal, search:NativeStoneSearch):Promise<StonePoint>{
   if(source==='wasmRapfi'){

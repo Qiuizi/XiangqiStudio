@@ -52,7 +52,7 @@
             <small v-else>Stockfish Lite</small>
           </div>
           <PositionTrend :points="trendPoints" :step="previewStep ?? history.length" :total="history.length"
-            top-label="白方占优" bottom-label="黑方占优" :empty="trendEmpty" @select="previewAt" />
+            top-label="白方占优" bottom-label="黑方占优" live :pending="livePending" :empty="trendEmpty" @select="previewAt" />
           <ul v-if="mateSamples.length" class="mate-samples" aria-label="将杀记录">
             <li v-for="sample in mateSamples" :key="sample.step">
               <button class="text-btn" type="button" @click="previewAt(sample.step)">
@@ -300,7 +300,7 @@ const trendPoints = computed(() => sourceSamples.value.flatMap(sample => {
     note:`深度 ${sample.line.depth}`}];
 }));
 const mateSamples = computed(() => sourceSamples.value.filter(sample => sample.line.score.kind === 'mate'));
-const trendEmpty = computed(() => mateSamples.value.length ? '将杀结果单独标出，不当作数字评分。' : '分析当前局面，或和电脑下棋，就能在这里看到局势记录。');
+const trendEmpty = computed(() => mateSamples.value.length ? '将杀结果单独标出，不当作数字评分。' : (trendSource.value==='native'&&!executable.value ? '请在引擎设置中配置 Stockfish' : '等待引擎评估'));
 const outcome = computed(() => claimedDraw.value ? { draw: claimedDraw.value } : chessOutcome(game.value, fullHistory.value));
 const over = computed(() => outcome.value !== null);
 const drawOptions = computed(() => !over.value && !busy.value && !pendingPromotion.value &&
@@ -367,6 +367,7 @@ function pruneTrend() {
 }
 
 function invalidate() {
+  cancelLive();
   epoch++;
   const id = pendingRequest;
   pendingRequest = null;
@@ -394,6 +395,7 @@ function refresh(move?: Move) {
 function resetGame() {
   invalidate();
   previewStep.value = null;
+  liveAttempted.clear();
   trendSamples.value = { native:new Map(), web:new Map() };
   trendSource.value = mode.value === 'engine' ? 'native' : mode.value === 'web' ? 'web' : analysisEngine.value;
   claimedDraw.value = null;
@@ -510,6 +512,7 @@ function stopAnalysis() {
 async function analyzePosition() {
   if (previewStep.value !== null || busy.value || over.value || pendingPromotion.value || analyzing.value || (usingNativeAnalysis.value && !executable.value)) return;
   clearAnalysis();
+  cancelLive();
   const controller = new AbortController();
   analysisAbort = controller;
   analyzing.value = true;
@@ -573,6 +576,7 @@ function finishEngineMove() {
 }
 async function playEngine() {
   if (!canRetry.value) return;
+  cancelLive();
   clearAnalysis();
   const rev = ++epoch;
   const id = newStockfishRequestId();
@@ -614,6 +618,78 @@ async function playEngine() {
     }
   }
 }
+// The graph uses short searches on the selected engine; manual analysis still
+// runs with its original search settings. At most one graph search is active.
+const livePending=ref(false);
+let liveRequest: AbortController|null=null, liveTimer:ReturnType<typeof setTimeout>|undefined;
+let liveNativeId:number|null=null, liveFen:string|null=null;
+const liveAttempted=new Set<string>();
+function cancelLive(){
+  clearTimeout(liveTimer);
+  liveRequest?.abort();
+  liveRequest=null;liveFen=null;livePending.value=false;
+  if(liveNativeId!==null) void cancelNativeStockfish(liveNativeId).catch(()=>{});
+  liveNativeId=null;
+}
+function scheduleLive(){
+  clearTimeout(liveTimer);
+  const source=trendSource.value;
+  if(busy.value||analyzing.value||(source==='native'&&(!desktop||!executable.value))){
+    cancelLive();return;
+  }
+  if(liveRequest && liveFen!==game.value.fen())cancelLive();
+  if(liveRequest)return;
+  liveTimer=setTimeout(()=>void analyzeNextStep(),70);
+}
+async function analyzeNextStep(){
+  const source=trendSource.value;
+  const total=history.value.length;
+  if(busy.value||analyzing.value||liveRequest||(source==='native'&&(!desktop||!executable.value)))return;
+  const moves=uciHistory(game.value);
+  let target:Snapshot|undefined, key='';
+  for(let step=total;step>=0;step--){
+    if(step===total&&over.value)continue;
+    const fen=fenAtStep(step);
+    if(!fen||trendSamples.value[source].get(step)?.fen===fen)continue;
+    const next=JSON.stringify([source,source==='native'?executable.value:'',step,fen]);
+    if(!liveAttempted.has(next)){
+      target={fen,step,side:fen.split(' ')[1]==='w'?'w':'b'};key=next;break;
+    }
+  }
+  if(!target)return;
+  const at=target, controller=new AbortController();
+  liveRequest=controller;liveFen=game.value.fen();
+  livePending.value=at.step===total;
+  const record=(line?:AnalysisLine)=>{
+    if(liveRequest===controller&&!controller.signal.aborted&&source===trendSource.value)recordTrend(source,at,line);
+  };
+  try {
+    if(source==='native'){
+      const id=newStockfishRequestId();
+      liveNativeId=id;
+      await searchNativeStockfish(executable.value,moves.slice(0,at.step),nativeOptions(1,650),id,info=>{
+        const line=parseUciAnalysis(info);if(line)record(line);
+      });
+    }else {
+      const result=await searchStockfish({moves:moves.slice(0,at.step),ms:420,skill:20,signal:controller.signal});
+      record(result.lines.find(line=>line.rank===1));
+    }
+  }catch{/* unavailable results remain blank; no alternate engine is substituted */}
+  finally{
+    if(liveRequest===controller){
+      liveAttempted.add(key);
+      liveNativeId=null;liveRequest=null;liveFen=null;livePending.value=false;
+      scheduleLive();
+    }
+  }
+}
+watch([trendSource,executable,threads,hashMb],()=>{
+  cancelLive();liveAttempted.clear();
+  trendSamples.value={...trendSamples.value,native:new Map()};
+  scheduleLive();
+}, {flush:'post'});
+watch([game,busy,analyzing,over],scheduleLive,{immediate:true,flush:'post'});
+
 async function openStockfishReleases() {
   try { await openUrl(STOCKFISH_NATIVE_RELEASE); }
   catch { error.value = `无法打开浏览器。请手动访问 ${STOCKFISH_NATIVE_RELEASE}`; }

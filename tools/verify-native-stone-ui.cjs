@@ -21,7 +21,7 @@ const root = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/';
               perspective:'black',
               candidates:[{x:7,y:7,depth:15,winrate:.64,line:[{x:7,y:7},{x:8,y:7}]}],
             });
-            if(command==='katago_analyze')return Promise.resolve({candidates:[{x:4,y:4,winrate:.52,visits:88,scoreLead:.8}]});
+            if(command==='katago_analyze')return Promise.resolve({rootWinrate:.52,rootVisits:88,candidates:[{x:4,y:4,winrate:.52,visits:88,scoreLead:.8}]});
             return Promise.resolve(null);
           },
           transformCallback(){return 1;},
@@ -44,7 +44,7 @@ const root = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/';
       }
       await page.getByRole('button',{name:'分析局面',exact:true}).click();
       const result=page.getByRole('region',{name:'分析结果'});
-      const call=await page.evaluate(()=>window.celNativeStoneCalls.find(x=>x.command.endsWith('_analyze')));
+      const call=await page.evaluate(()=>window.celNativeStoneCalls.find(x=>x.command.endsWith('_analyze')&&(x.args.maxVisits===7500||x.args.limits?.moveTimeMs===25000)));
       if(kind==='go'){
         await result.getByText(/88 次访问/).waitFor();
         assert.equal(call.args.maxVisits,7500);
@@ -56,6 +56,14 @@ const root = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/';
         assert.deepEqual(call.args.limits,{moveTimeMs:25000});
       }
       assert.equal(await result.getByText(/启发分/).count(),0);
+      const trend=page.getByRole('region',{name:'局势走势'});
+      assert.equal(await trend.locator('.grid-line,.zero-line').count(),0);
+      await page.locator('[data-point="1,1"]').click();
+      await page.locator('[data-point="2,2"]').click();
+      await trend.locator('[data-trend-step="1"]').waitFor();
+      await trend.locator('[data-trend-step="2"]').waitFor();
+      const auto=await page.evaluate(()=>window.celNativeStoneCalls.filter(x=>x.command.endsWith('_analyze')&&(x.args.maxVisits===48||x.args.limits?.moveTimeMs===1000)));
+      assert(auto.some(x=>x.args.moves.length===2),'latest live score must ask the selected full engine for the right position');
       assert.deepEqual(failures,[]);
       await page.close();
     }
