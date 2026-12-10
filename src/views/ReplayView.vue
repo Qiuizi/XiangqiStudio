@@ -9,6 +9,9 @@
         :last-move="replayStore.lastMove"
         :in-check-king-pos="replayStore.inCheckKingPos"
         :flipped="isFlipped"
+        :ai-arrow="gameStore.moveGuide"
+        :is-guide-arrow="!!gameStore.moveGuide"
+        :ranked-hints="gameStore.moveGuideCandidates"
         @select="onSelectSquare"
         @move="onMakeMove"
       />
@@ -48,6 +51,12 @@
         </div>
 
 
+        <div class="replay-hints">
+        <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide(replayFen)">
+          <Lightbulb :size="15" aria-hidden="true" />{{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
+        </button>
+        <span v-if="gameStore.moveGuideEnabled" role="status">{{ gameStore.moveGuideStatus }}</span>
+      </div>
         <PositionTrend :points="replayStore.replayTrend" :step="replayStore.isCurrentOnMainline ? replayStore.currentNode?.stepIndex ?? 0 : -1"
           :total="mainlineSteps" top-label="红方优" bottom-label="黑方优"
           empty="同步带有评估的对局后，即可回看走势" @select="jumpTrendStep" />
@@ -241,7 +250,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -254,7 +263,7 @@ import {
   CornerUpLeft, 
   BookOpen, 
   FilePlus2, 
-  RefreshCw
+  RefreshCw, Lightbulb
 } from 'lucide-vue-next';
 import { useGameStore } from '../stores/gameStore';
 import { useReplayStore } from '../stores/replayStore';
@@ -264,6 +273,9 @@ import type { Position } from '../core/chess/types';
 
 const gameStore = useGameStore();
 const replayStore = useReplayStore();
+const replayFen = computed(()=>replayStore.currentNode?.fen ?? null);
+watch(replayFen,gameStore.setMoveGuidePosition);
+onBeforeUnmount(gameStore.cancelMoveGuide);
 
 const isFlipped = ref<boolean>(false);
 const mainlineSteps=computed(()=>{let step=0;let node=replayStore.treeNodes[replayStore.rootId];while(node?.childrenIds[0]){step++;node=replayStore.treeNodes[node.childrenIds[0]];}return step;});
@@ -289,6 +301,7 @@ function onSyncFromBattle() {
 }
 
 onMounted(() => {
+  void gameStore.initEngine();
   // 首次挂载时如果复盘没有数据：
   // 1. 若对战有历史，自动载入对战历史并设为回放模式；
   // 2. 若对战也没有历史，默认直接开启手动打谱模式，免去用户额外操作！
@@ -305,6 +318,9 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.replay-hints{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;color:var(--paper-muted)}
+.replay-hints button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:var(--paper-surface);border:1px solid var(--paper-line);border-radius:7px;padding:5px 8px;color:var(--paper-ink);cursor:pointer}
+.replay-hints button[aria-pressed=true]{background:#e3ede6;border-color:#7da18e}.replay-hints span{background:var(--paper-surface);border-radius:4px;padding:3px 5px}
 .replay-view-container {
   display: flex;
   flex: 1;

@@ -88,130 +88,24 @@
       </div>
     </div>
 
-    <!-- 标签 2：Pikafish 专业局面深度研究面板 -->
+    <!-- 局面分析结果 -->
     <div v-show="activeTab === 'engine'" class="tab-content engine-content">
       <div class="engine-info-card">
-        <!-- 头部状态与设置入口 -->
         <div class="engine-card-header">
           <div class="engine-title-box">
-            <span class="engine-label">计算引擎</span>
-            <span class="engine-title">{{ gameStore.analysisEngineName }}</span>
+            <span class="engine-title">局面分析</span>
           </div>
           <div class="engine-header-right">
             <span class="engine-status-pill" :class="{ running: gameStore.isAiThinking || gameStore.isAnalyzing, error: gameStore.isEngineError }">
               {{ gameStore.isEngineError ? '引擎异常' : gameStore.isAiThinking ? 'AI 思考中' : gameStore.isAnalyzing ? '实时解算中' : '计算就绪' }}
             </span>
-            <button v-if="!gameStore.isBrowserAnalysis" class="settings-gear-btn" title="打开引擎高级配置" @click="showSettingsModal = true">
-              <Settings :size="14" />
-            </button>
           </div>
         </div>
 
         <p v-if="gameStore.browserAnalysisStatus" class="browser-analysis-note browser-analysis-status" role="status">{{ gameStore.browserAnalysisStatus }}</p>
 
-        <!-- 纵向滚动内容区 (容纳快捷控制、统计指标、候选变化列表) -->
+        <!-- 分数和推荐走法 -->
         <div class="engine-scroll-body">
-          <p v-if="gameStore.isBrowserAnalysis" class="browser-analysis-note">
-            无需安装，使用本机搜索；不是 Pikafish。结果供入门参考。
-          </p>
-          <!-- 快速搜索配置工具条 (分立区域清晰排版) -->
-          <div class="quick-engine-ctrl">
-            <!-- 区域 A：桌面分析模式 -->
-            <div v-if="!gameStore.isBrowserAnalysis" class="ctrl-sub-section">
-              <div class="ctrl-title-row">
-                <span class="quick-label">分析模式</span>
-              </div>
-              <div class="mode-btn-grid" title="设置右侧 AI 辅助分析的限制条件（对弈模式 AI 走子限制请在高级配置中调整）">
-                <button 
-                  class="quick-mode-btn" 
-                  :class="{ active: engineSettings.analysisSearchType === 'infinite' }"
-                  @click="setQuickSearchType('infinite')"
-                >无限</button>
-                <button 
-                  class="quick-mode-btn" 
-                  :class="{ active: engineSettings.analysisSearchType === 'depth' }"
-                  @click="setQuickSearchType('depth')"
-                >定深</button>
-                <button 
-                  class="quick-mode-btn" 
-                  :class="{ active: engineSettings.analysisSearchType === 'movetime' }"
-                  @click="setQuickSearchType('movetime')"
-                >定时</button>
-                <button 
-                  class="quick-mode-btn" 
-                  :class="{ active: engineSettings.analysisSearchType === 'nodes' }"
-                  @click="setQuickSearchType('nodes')"
-                >节点</button>
-              </div>
-            </div>
-
-            <!-- 区域 B：当前搜索限制 (仅在非无限模式显示) -->
-            <div v-if="!gameStore.isBrowserAnalysis && engineSettings.analysisSearchType !== 'infinite'" class="ctrl-sub-section limit-sub-section">
-              <div class="limit-row">
-                <span class="quick-label limit-label">
-                  {{ engineSettings.analysisSearchType === 'depth' ? '搜索深度限制' : 
-                     engineSettings.analysisSearchType === 'movetime' ? '思考时间限制' : '计算节点限制' }}
-                </span>
-                <div class="quick-limit-inputs">
-                  <template v-if="engineSettings.analysisSearchType === 'depth'">
-                    <input 
-                      type="number" 
-                      v-model.number="engineSettings.analysisDepth" 
-                      @change="onQuickParamChange"
-                      min="1" 
-                      max="100" 
-                      class="quick-num-input" 
-                    />
-                    <span class="quick-unit">层</span>
-                  </template>
-                  <template v-else-if="engineSettings.analysisSearchType === 'movetime'">
-                    <input 
-                      type="number" 
-                      :value="engineSettings.analysisMovetimeMs / 1000" 
-                      @input="e => engineSettings.analysisMovetimeMs = Math.round(Number((e.target as HTMLInputElement).value) * 1000)"
-                      @change="onQuickParamChange"
-                      min="0.5" 
-                      max="60" 
-                      step="0.5" 
-                      class="quick-num-input" 
-                    />
-                    <span class="quick-unit">秒</span>
-                  </template>
-                  <template v-else-if="engineSettings.analysisSearchType === 'nodes'">
-                    <input 
-                      type="number" 
-                      :value="Math.round(engineSettings.analysisNodes / 1000)" 
-                      @input="e => engineSettings.analysisNodes = Math.round(Number((e.target as HTMLInputElement).value) * 1000)"
-                      @change="onQuickParamChange"
-                      min="10" 
-                      max="1000000" 
-                      step="100" 
-                      class="quick-num-input" 
-                    />
-                    <span class="quick-unit">k 节点</span>
-                  </template>
-                </div>
-              </div>
-            </div>
-
-            <!-- 区域 C：MultiPV 候选线路 -->
-            <div class="ctrl-sub-section">
-              <div class="ctrl-title-row">
-                <span class="quick-label">候选线路</span>
-                <span class="multipv-hint-badge">{{ engineSettings.multiPv }} 路</span>
-              </div>
-              <div class="multipv-btn-grid">
-                <button 
-                  v-for="pv in [1, 2, 3, 5]" 
-                  :key="pv"
-                  class="quick-pv-btn" 
-                  :class="{ active: engineSettings.multiPv === pv }"
-                  @click="setQuickMultiPv(pv)"
-                >{{ pv }} 线</button>
-              </div>
-            </div>
-          </div>
-
           <!-- 专业搜索数据仪表盘 (自适应 2 列卡片，指标数值完整展示) -->
           <div class="stats-grid">
             <div class="stat-item">
@@ -226,28 +120,12 @@
                 {{ formattedScore }}
               </span>
             </div>
-            <div class="stat-item">
-              <span class="stat-label">算力速率</span>
-              <span class="stat-val">{{ formattedNps }}</span>
-            </div>
-            <div class="stat-item">
-              <span class="stat-label">计算节点</span>
-              <span class="stat-val">{{ formattedNodes }}</span>
-            </div>
-            <div class="stat-item">
-              <span class="stat-label">解算耗时</span>
-              <span class="stat-val">{{ ((gameStore.engineInfo.timeMs || 0) / 1000).toFixed(1) }} s</span>
-            </div>
-            <div class="stat-item">
-              <span class="stat-label">哈希占用率</span>
-              <span class="stat-val">{{ gameStore.engineInfo.hashfull ? (gameStore.engineInfo.hashfull / 10).toFixed(1) + '%' : '-' }}</span>
-            </div>
           </div>
 
           <!-- 多候选变化 (MultiPV) 列表 -->
           <div class="multipv-section">
             <div class="multipv-header">
-              <span>候选走法对比 (MultiPV)</span>
+              <span>候选走法</span>
               <span class="multipv-sub">{{ candidateLines.length }} 条路线</span>
             </div>
 
@@ -276,7 +154,7 @@
               </div>
 
               <div v-if="candidateLines.length === 0" class="no-pv-hint">
-                {{ gameStore.isAiThinking ? 'AI 正在对弈思考计算中...' : gameStore.isAnalyzing ? '正在展开博弈树计算...' : '点击下方“开始分析”唤醒引擎解算' }}
+                {{ gameStore.isAiThinking ? 'AI 思考中…' : gameStore.isAnalyzing ? '正在分析…' : '点「开始分析」查看走法' }}
               </div>
             </div>
           </div>
@@ -316,10 +194,6 @@
 
           <button v-if="gameStore.isBrowserAnalysis && !gameStore.isAnalyzing && gameStore.engineInfo.depth > 0"
             class="restart-analysis-btn" @click="gameStore.stopAnalysis()">清除分析</button>
-          <button v-if="!gameStore.isBrowserAnalysis" class="engine-cfg-btn" @click="showSettingsModal = true">
-            <Settings :size="13" />
-            <span>设置</span>
-          </button>
         </div>
       </div>
     </div>
@@ -349,8 +223,6 @@
       </div>
     </div>
 
-    <!-- 引擎设置弹窗 -->
-    <EngineSettingsModal v-model="showSettingsModal" />
   </div>
 </template>
 
@@ -358,19 +230,15 @@
 import { ref, computed } from 'vue';
 import { 
   ListOrdered, Cpu, FileCode, ChevronLeft, ChevronRight, 
-  ChevronsLeft, ChevronsRight, Copy, Upload, Settings, 
+  ChevronsLeft, ChevronsRight, Copy, Upload,
   Play, Pause, RotateCcw
 } from 'lucide-vue-next';
 import { useGameStore, type MultiPvLine } from '../../stores/gameStore';
-import { useEngineSettingsStore } from '../../stores/engineSettingsStore';
 import type { Move } from '../../core/chess/types';
-import EngineSettingsModal from './EngineSettingsModal.vue';
 
 const gameStore = useGameStore();
-const engineSettings = useEngineSettingsStore();
 const activeTab = ref<'history' | 'engine' | 'fen'>('history');
 const customFenInput = ref('');
-const showSettingsModal = ref(false);
 
 // Group history moves into pairs (Red, Black)
 interface MoveRow {
@@ -432,51 +300,6 @@ const scoreClass = computed(() => {
 });
 
 // Unit-aware formatting for nodes and nps
-const formattedNodes = computed(() => {
-  const n = gameStore.engineInfo.nodes || 0;
-  if (n >= 1000000) {
-    return (n / 1000000).toFixed(2) + ' M';
-  }
-  return (n / 1000).toFixed(0) + ' k';
-});
-
-const formattedNps = computed(() => {
-  const n = gameStore.engineInfo.nps || 0;
-  if (n >= 1000000) {
-    return (n / 1000000).toFixed(2) + ' MN/s';
-  }
-  return (n / 1000).toFixed(0) + ' kN/s';
-});
-
-// Quick search parameters control handlers
-async function setQuickSearchType(type: 'movetime' | 'depth' | 'nodes' | 'infinite') {
-  engineSettings.analysisSearchType = type;
-  engineSettings.saveToStorage();
-  if (gameStore.isAnalyzing) {
-    gameStore.triggerAnalysis(false);
-  }
-}
-
-async function setQuickMultiPv(pv: number) {
-  engineSettings.multiPv = pv;
-  engineSettings.saveToStorage();
-  if (gameStore.isBrowserAnalysis) {
-    if (gameStore.isAnalyzing || gameStore.engineInfo.depth > 0) gameStore.triggerAnalysis(false);
-    return;
-  }
-  await engineSettings.applySettings();
-  if (gameStore.isAnalyzing) {
-    gameStore.triggerAnalysis(false);
-  }
-}
-
-function onQuickParamChange() {
-  engineSettings.saveToStorage();
-  if (gameStore.isAnalyzing) {
-    gameStore.triggerAnalysis(false);
-  }
-}
-
 function restartAnalysis() {
   gameStore.triggerAnalysis(false);
 }
@@ -783,24 +606,6 @@ function loadCustomFen() {
   animation: pulseGold 1.5s infinite;
 }
 
-.settings-gear-btn {
-  background: var(--paper-surface);
-  border: 1px solid var(--paper-line);
-  border-radius: 4px;
-  color: var(--paper-ink);
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-}
-
-.settings-gear-btn:hover {
-  border-color: #819782;
-  color: var(--paper-accent);
-}
-
 /* 纵向滚动内容区 (包含快捷控制、统计指标、候选走法) */
 .engine-scroll-body {
   flex: 1;
@@ -826,143 +631,13 @@ function loadCustomFen() {
 }
 
 /* Quick Engine Controls (重构为独立分区布局) */
-.quick-engine-ctrl {
-  background: var(--paper-surface);
-  border: 1px solid var(--paper-line);
-  border-radius: 8px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.ctrl-sub-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.ctrl-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.quick-label {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--paper-muted);
-  white-space: nowrap;
-}
-
-.multipv-hint-badge {
-  font-size: 10px;
-  color: var(--paper-muted);
-  font-weight: 500;
-}
 
 /* 独立四列按钮组：支持窄屏自动两列折行 */
-.mode-btn-grid,
-.multipv-btn-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-}
 
 @media (max-width: 240px) {
-  .mode-btn-grid,
-  .multipv-btn-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.quick-mode-btn, 
-.quick-pv-btn {
-  background: var(--paper-surface);
-  border: 1px solid var(--paper-line);
-  border-radius: 4px;
-  color: var(--paper-ink);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 5px 2px;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  user-select: none;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.quick-mode-btn:hover, 
-.quick-pv-btn:hover {
-  border-color: #819782;
-  color: var(--paper-accent);
-  background: var(--paper-wash);
-}
-
-.quick-mode-btn.active, 
-.quick-pv-btn.active {
-  background: var(--paper-wash);
-  border-color: #819782;
-  color: var(--paper-accent);
-  font-weight: bold;
-  box-shadow: none;
 }
 
 /* 搜索限制参数区 */
-.limit-sub-section {
-  background: var(--paper);
-  border: 1px solid var(--paper-line);
-  border-radius: 5px;
-  padding: 5px 8px;
-}
-
-.limit-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.limit-label {
-  color: var(--paper-muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.quick-limit-inputs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.quick-num-input {
-  width: 58px;
-  background: var(--paper-surface);
-  border: 1px solid var(--paper-line);
-  border-radius: 4px;
-  color: var(--paper-ink);
-  font-size: 11px;
-  font-weight: bold;
-  padding: 3px 6px;
-  text-align: center;
-  outline: none;
-  transition: all 0.2s;
-  box-sizing: border-box;
-}
-
-.quick-num-input:focus {
-  border-color: #819782;
-  box-shadow: 0 0 0 2px var(--paper-wash);
-}
-
-.quick-unit {
-  font-size: 11px;
-  color: var(--paper-muted);
-  white-space: nowrap;
-}
 
 /* 专业搜索数据仪表盘 (自适应 2 列卡片，数值完全展示) */
 .stats-grid {
@@ -1193,25 +868,6 @@ function loadCustomFen() {
   border-color: #819782;
   color: var(--paper-accent);
   background: var(--paper-wash);
-}
-
-.engine-cfg-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--paper-line);
-  background: var(--paper-surface);
-  color: var(--paper-ink);
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.engine-cfg-btn:hover {
-  border-color: #819782;
-  color: var(--paper-accent);
 }
 
 /* FEN tab */

@@ -33,6 +33,7 @@ async fn search_position(
     depth: Option<u32>,
     is_ai_move: Option<bool>,
     search_id: Option<u64>,
+    multi_pv_override: Option<u8>,
 ) -> Result<u64, String> {
     search_position_internal(
         state.inner().clone(),
@@ -44,6 +45,7 @@ async fn search_position(
         depth,
         is_ai_move.unwrap_or(false),
         search_id,
+        multi_pv_override,
     )
     .await
 }
@@ -210,9 +212,10 @@ async fn egaroucid_analyze(
     level: u8,
     timeout_ms: Option<u64>,
     request_id: String,
+    candidate_count: Option<u8>,
 ) -> Result<egaroucid::EgaroucidAnalysis, String> {
     state
-        .analyze(executable, board, side, level, timeout_ms, request_id)
+        .analyze(executable, board, side, level, timeout_ms, request_id, candidate_count.unwrap_or(1))
         .await
 }
 

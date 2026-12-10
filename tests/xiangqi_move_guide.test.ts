@@ -66,17 +66,22 @@ describe('Xiangqi engine-backed hints', () => {
     game.toggleMoveGuide();
     expect(game.moveGuide).toBeNull();
     expect(game.moveGuideStatus).toMatch(/正在计算/);
-    await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: false }));
+    await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: false, multiPvOverride: 3 }));
     const fen = game.currentFen;
-    emit('engine-bestmove', { search_id: latestNativeSearch().searchId, is_ai_move: false, bestmove: 'h2e2' });
+    const searchId=latestNativeSearch().searchId;
+    for (const [rank,pv] of [[1,'h2e2'],[2,'b2e2'],[3,'b0c2']]) {
+      emit('engine-info',{search_id:searchId,multipv:rank,pv:[pv],depth:9});
+    }
+    emit('engine-bestmove', { search_id: searchId, is_ai_move: false, bestmove: 'h2e2' });
+    expect(game.moveGuideCandidates.map(move=>move.uci)).toEqual(['h2e2','b2e2','b0c2']);
     expect(game.moveGuide?.uci).toBe('h2e2');
     expect(game.moveGuideStatus).toContain('Pikafish 2026-09-06');
     expect(game.currentFen).toBe(fen);
     expect(game.history).toHaveLength(0);
     game.makeUserMove({ file: 7, rank: 2 }, { file: 4, rank: 2 });
-    expect(game.moveGuide).toBeNull();
+    await vi.waitFor(() => expect(game.moveGuide).toBeNull());
     await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: true }));
-    game.toggleMoveGuide();
+    expect(game.moveGuideEnabled).toBe(true);
     expect(game.moveGuideStatus).toMatch(/等待/);
     expect(invoke.mock.calls.filter(([command]) => command === 'search_position')).toHaveLength(2);
     await game.stopAnalysis(true);
@@ -96,7 +101,8 @@ describe('Xiangqi engine-backed hints', () => {
     expect(game.isAiThinking).toBe(true);
     await game.undo();
     emit('engine-bestmove', { search_id: staleId, is_ai_move: false, bestmove: 'h2e2' });
-    expect(game.moveGuideEnabled).toBe(false);
+    expect(game.moveGuideEnabled).toBe(true);
+    game.cancelMoveGuide();
     expect(game.history).toHaveLength(0);
   });
 
@@ -109,7 +115,7 @@ describe('Xiangqi engine-backed hints', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('uses the same browser worker and options for hint and opponent, rejecting stale replies', async () => {
+  it('uses the same browser worker for hint and opponent, requesting three lines only for hints and rejecting stale replies', async () => {
     let worker: FakeWorker;
     class FakeWorker {
       request!: LocalAnalysisRequest;
@@ -139,13 +145,15 @@ describe('Xiangqi engine-backed hints', () => {
     game.makeUserMove({ file: 7, rank: 2 }, { file: 4, rank: 2 });
     const opponent = worker!;
     expect(opponent.url.pathname).toBe(stale.url.pathname);
-    expect(opponent.request.options).toEqual(stale.request.options);
+    expect(stale.request.options.multiPv).toBe(3);
+    expect(opponent.request.options.multiPv).toBe(1);
     expect(stale.terminate).toHaveBeenCalled();
     stale.reply('done', expected);
     expect(game.moveGuide).toBeNull();
     expect(game.isAiThinking).toBe(true);
     opponent.reply('done', analyseLocally(opponent.request.fen, { maxDepth: 1 }));
     expect(game.history).toHaveLength(2);
-    expect(game.moveGuideEnabled).toBe(false);
+    expect(game.moveGuideEnabled).toBe(true);
+    game.cancelMoveGuide();
   });
 });

@@ -55,4 +55,22 @@ describe('Othello rules',()=>{
     expect(Number.isFinite(r.score)).toBe(true);
     expect(r.score).not.toBe(countReversi(s.board).difference);
   });
+  it('ranks three distinct, legal browser moves for either side',()=>{
+    for(const s of [createReversi(),placeReversi(createReversi(),19)!]){
+      const r=searchReversi({board:s.board,turn:s.turn,timeMs:60,candidateCount:3});
+      const legal=new Set(reversiMoves(s.board,s.turn).map(m=>m.index));
+      const candidates=r.candidates!;
+      expect(candidates).toHaveLength(3);
+      expect(candidates[0]).toEqual({move:r.move,score:r.score});
+      expect(new Set(candidates.map(c=>c.move)).size).toBe(3);
+      expect(candidates.every(c=>legal.has(c.move)&&Number.isFinite(c.score))).toBe(true);
+      const scores=candidates.map(c=>c.score);
+      expect(scores).toEqual([...scores].sort((a,b)=>s.turn==='black'?b-a:a-b));
+    }
+  });
+  it('never pads unavailable alternatives to reach three',()=>{
+    const board=Array<ReversiCell>(64).fill(null);board[0]='black';board[1]='white';
+    expect(searchReversi({board,turn:'black',timeMs:30,candidateCount:3}).candidates)
+      .toEqual([{move:2,score:3}]);
+  });
 });

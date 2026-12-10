@@ -9,24 +9,24 @@
         @click="$emit('change-view', entry.view)">{{ entry.name }}</button>
     </nav>
     <div class="toolbar">
-      <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="showWorkspace = true">
+      <button ref="gear" type="button" class="tool" aria-label="设置" title="设置" @click="openWorkspace()">
         <Settings :size="17" />
       </button>
       <button class="tool" type="button" :aria-label="soundMuted ? '开启音效' : '静音'" :aria-pressed="soundMuted" @click="toggleSound">
         <VolumeX v-if="soundMuted" :size="18"/><Volume2 v-else :size="18"/>
       </button>
     </div>
-    <WorkspaceSettings v-if="showWorkspace" :desktop="desktop" :muted="soundMuted" @close="closeWorkspace"
-      @set-muted="setMuted" @open-pikafish="openNativeSettings" @open-game="navigateFromSettings"/>
+    <WorkspaceSettings v-if="showWorkspace" :desktop="desktop" :muted="soundMuted" :initial-engine="initialEngine" @close="closeWorkspace"
+      @set-muted="setMuted" @open-pikafish="openNativeSettings"/>
     <EngineSettingsModal v-if="showSettingsModal" v-model="showSettingsModal"/>
   </header>
 </template>
 <script setup lang="ts">
-import {computed, defineAsyncComponent, nextTick, ref} from 'vue';
+import {computed, defineAsyncComponent, nextTick, ref, watch} from 'vue';
 import {isTauri} from '@tauri-apps/api/core';
-import WorkspaceSettings from './WorkspaceSettings.vue';
 import {Settings, Volume2, VolumeX} from 'lucide-vue-next';
 import {sound} from '../../core/sound';
+import {engineSettingsRequest, type EngineGameId} from '../../stores/gameEnginePreferences';
 import {gameEntries, type AppView} from '../../core/appView';
 const brandIcon = `${import.meta.env.BASE_URL}xiangqi.svg`;
 const props=defineProps<{currentView:AppView}>();
@@ -34,15 +34,19 @@ const emit=defineEmits<{ 'change-view':[view:AppView] }>();
 const isXiangqi=computed(()=>['game','replay','study'].includes(props.currentView));
 const desktop=isTauri();
 const showWorkspace=ref(false);
+const initialEngine=ref<EngineGameId|null>(null);
+function openWorkspace(target:EngineGameId|null=null){initialEngine.value=target;showWorkspace.value=true;}
+watch(engineSettingsRequest, target=>{if(target){openWorkspace(target);engineSettingsRequest.value=null;}});
+
 const gear=ref<HTMLButtonElement>();
 const soundMuted=ref(!sound.isEnabled());
 const showSettingsModal=ref(false);
+const WorkspaceSettings=defineAsyncComponent(()=>import("./WorkspaceSettings.vue"));
 const EngineSettingsModal=defineAsyncComponent(()=>import('../game/EngineSettingsModal.vue'));
 function setMuted(value:boolean){soundMuted.value=value;sound.setEnabled(!value);}
 function toggleSound(){setMuted(!soundMuted.value);}
-function closeWorkspace(){showWorkspace.value=false;void nextTick(()=>gear.value?.focus());}
+function closeWorkspace(){showWorkspace.value=false;initialEngine.value=null;void nextTick(()=>gear.value?.focus());}
 function openNativeSettings(){showWorkspace.value=false;showSettingsModal.value=true;}
-function navigateFromSettings(view:AppView){showWorkspace.value=false;emit('change-view',view);void nextTick(()=>gear.value?.focus());}
 </script>
 <style scoped>
 .app-header {

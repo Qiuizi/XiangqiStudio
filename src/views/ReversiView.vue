@@ -18,21 +18,26 @@
             <div class="coordinates ranks" aria-hidden="true"><span v-for="rank in 8" :key="rank">{{ rank }}</span></div>
             <div class="squares">
               <button v-for="(piece,i) in active.board" :key="i" type="button" class="square"
-                :class="{legal:canPlace&&legal.has(i), last:active.move?.index===i, suggest:showHint&&sample?.move===i}"
+                :class="{legal:canPlace&&legal.has(i), last:active.move?.index===i, suggest:hintByMove.get(i)?.rank===1}"
                 :aria-label="coordinateLabel(i,piece)"
                 :aria-disabled="!canPlace||!legal.has(i)"
                 :tabindex="focusIndex===i?0:-1"
                 :data-square="reversiCoordinate(i)"
                 @click="humanPlace(i)" @focus="focusIndex=i" @keydown="navigateBoard($event,i)">
                 <span v-if="piece" :key="piece" class="disc" :class="[piece,{flip:active.move?.flips.includes(i)}]" aria-hidden="true"/>
+                <span v-else-if="hintByMove.has(i)" class="hint-badge" :class="{ first:hintByMove.get(i)?.rank===1 }" aria-hidden="true">{{ hintByMove.get(i)?.rank }}</span>
                 <span v-else-if="canPlace&&legal.has(i)" class="legal-dot" aria-hidden="true"/>
               </button>
             </div>
           </div>
           <div class="board-actions">
+            <button type="button" :disabled="!enabled||active.finished" :aria-pressed="showHint" @click="toggleHints">
+              <Lightbulb :size="16" /> AI 提示
+            </button>
             <button type="button" :disabled="total===0" @click="undo"><Undo2 :size="15" /> 悔棋</button>
             <button type="button" @click="reset"><RotateCcw :size="15" /> 重新开局</button>
           </div>
+            <p v-if="hintNotice" class="hint-notice" role="status">{{ hintNotice }}</p>
         </div>
 
         <aside class="analysis">
@@ -54,25 +59,9 @@
             <button type="button" :disabled="!enabled||active.finished" @click="manualAnalysis">
               <ScanLine :size="16" /> {{ manualStep===shownStep&&runningStep===shownStep?'分析中':'分析局面' }}
             </button>
-            <button type="button" :disabled="sample?.move==null||active.finished" :aria-pressed="showHint" @click="showHint=!showHint">
-              <Lightbulb :size="16" /> {{ showHint?'隐藏提示':'AI 提示' }}
-            </button>
+            <button v-if="desktop&&!enabled" type="button" @click="requestEngineSettings('reversi')">设置引擎</button>
           </div>
           <p v-if="problem" class="analysis-error" role="status">{{ problem }}</p>
-          <details v-if="desktop" class="engine" :open="source==='egaroucid'&&!nativePath">
-            <summary>引擎 <span>{{ engineLabel }}</span></summary>
-            <div class="engine-fields">
-              <label v-if="desktop">引擎来源<select v-model="source" aria-label="黑白棋引擎来源">
-                <option value="egaroucid">Egaroucid（本机）</option><option value="browser">内置搜索</option>
-              </select></label>
-              <template v-if="desktop&&source==='egaroucid'">
-                <label>Egaroucid 程序路径<input v-model.trim.lazy="nativePath" aria-label="Egaroucid 程序路径" autocomplete="off" spellcheck="false"
-                  placeholder="Egaroucid_for_Console.exe" /></label>
-                <label>搜索级别<input v-model.number.lazy="level" type="number" min="1" max="60" aria-label="Egaroucid 搜索级别"></label>
-              </template>
-            </div>
-          </details>
-          <p v-else class="engine web-source">引擎 <span>{{ engineLabel }}</span></p>
         </aside>
       </div>
     </div>
@@ -86,18 +75,13 @@ import { Lightbulb, RotateCcw, ScanLine, Undo2 } from 'lucide-vue-next';
 import PositionTrend from '../components/chess/PositionTrend.vue';
 import { countReversi, createReversi, placeReversi, reversiCoordinate, reversiMoves, type ReversiCell, type ReversiState } from '../core/reversi';
 import { runBrowserReversiAnalysis } from '../core/reversiBrowser';
-import { EGAROUCID_PATH_STORAGE_KEY, runNativeReversiAnalysis } from '../core/reversiEngine';
-import type { ReversiSearchResult } from '../core/reversiSearch';
+import { runNativeReversiAnalysis } from '../core/reversiEngine';
+import { requestEngineSettings, useReversiEngineSettings } from '../stores/gameEnginePreferences';
+import type { ReversiCandidate, ReversiSearchResult } from '../core/reversiSearch';
 import { sound } from '../core/sound';
 
 const desktop=isTauri();
-type Source='browser'|'egaroucid';
-function stored(key:string){try{return localStorage.getItem(key)??'';}catch{return '';}}
-function save(key:string,val:string){try{localStorage.setItem(key,val);}catch{}}
-const source=ref<Source>(desktop&&stored('cel-reversi-source')!=='browser'?'egaroucid':'browser');
-const nativePath=ref(desktop?stored(EGAROUCID_PATH_STORAGE_KEY):'');
-const level=ref(Number(stored('cel-reversi-level'))||21);
-const engineLabel=computed(()=>source.value==='egaroucid'?'Egaroucid':desktop?'内置搜索':'浏览器内置搜索');
+const { source, nativePath, level } = useReversiEngineSettings(desktop);
 const enabled=computed(()=>source.value==='browser'||(desktop&&nativePath.value.length>0));
 const mode=ref<'local'|'computer'>('local');
 const history=shallowRef<readonly ReversiState[]>([createReversi()]);
@@ -112,6 +96,16 @@ const focusIndex=ref(19);
 const canPlace=computed(()=>previewStep.value===null&&!live.value.finished&&(mode.value!=='computer'||live.value.turn==='black'));
 const legal=computed(()=>new Set(reversiMoves(live.value.board,live.value.turn).map(m=>m.index)));
 const showHint=ref(false);
+const hintReports=shallowRef(new Map<ReversiState,readonly ReversiCandidate[]>());
+const hintError=shallowRef<{position:ReversiState,message:string}|null>(null);
+const mayHint=computed(()=>showHint.value&&enabled.value&&!active.value.finished&&
+  (previewStep.value!==null||mode.value==='local'||active.value.turn==='black'));
+const hintByMove=computed(()=>new Map((mayHint.value?hintReports.value.get(active.value)??[]:[])
+  .map((candidate,i)=>[candidate.move,{...candidate,rank:i+1}])));
+const hintNotice=computed(()=>{
+  if(!mayHint.value||hintByMove.value.size)return '';
+  return hintError.value?.position===active.value?hintError.value.message:'正在计算推荐落点…';
+});
 const labelColor=(side:ReversiCell)=>side==='black'?'黑方':'白方';
 const status=computed(()=>{
   if(active.value.finished) return counts.value.difference===0?'和棋':(counts.value.difference>0?'黑方':'白方')+'获胜';
@@ -139,6 +133,7 @@ const trendPoints=computed(()=>[...samples.value.entries()].flatMap(([step,recor
 let visible=false;
 let generation=0;
 let request:AbortController|null=null;
+let activeHint:ReversiState|null=null;
 const attempted=new Set<number>();
 let fullSearches=new WeakSet<ReversiState>();
 let queued=false;
@@ -148,7 +143,7 @@ function schedule(){
   queueMicrotask(()=>{queued=false;void pump();});
 }
 function stop(){
-  generation++;request?.abort();request=null;runningStep.value=null;manualStep.value=null;
+  generation++;request?.abort();request=null;runningStep.value=null;manualStep.value=null;activeHint=null;
 }
 function saveResult(step:number,report:ReversiSearchResult){
   samples.value=new Map(samples.value).set(step,report);
@@ -162,9 +157,10 @@ async function pump(){
     const cached=samples.value.get(end)?.move;
     if(fullSearches.has(live.value)&&cached!=null&&legal.value.has(cached)) { commit(cached); return; }
   }
-  const best=bot&&!forced?end:manualStep.value??(!samples.value.has(end)&&!attempted.has(end)?end:
+  const hinting=!bot&&!forced&&mayHint.value&&!hintReports.value.has(active.value)&&hintError.value?.position!==active.value;
+  const best=bot&&!forced?end:hinting?shownStep.value:manualStep.value??(!samples.value.has(end)&&!attempted.has(end)?end:
     history.value.findIndex((_,i)=>!samples.value.has(i)&&!attempted.has(i)));
-  if(best<0||best>end||(!forced&&attempted.has(best)))return;
+  if(best<0||best>end||(!forced&&!hinting&&attempted.has(best)))return;
   const snapshot=history.value[best];
   if(snapshot.finished){
     saveResult(best,{move:null,score:countReversi(snapshot.board).difference});
@@ -174,23 +170,41 @@ async function pump(){
   const controller=new AbortController();
   request=controller;runningStep.value=best;
   const ticket=generation;
-  attempted.add(best);
-  if(best===end||forced)problem.value='';
+  if(hinting)activeHint=snapshot;
+  else attempted.add(best);
+  if(!hinting&&(best===end||forced))problem.value='';
   try {
     const nativeLevel=Math.min(60,Math.max(1,Math.floor(Number(level.value)||21)));
     const report=source.value==='egaroucid'
-      ?await runNativeReversiAnalysis(snapshot.board,snapshot.turn,nativePath.value,forced||playing?nativeLevel:Math.min(nativeLevel,12),controller.signal,forced||playing?30000:7000)
-      :await runBrowserReversiAnalysis({board:snapshot.board,turn:snapshot.turn,timeMs:forced?850:playing?450:160},controller.signal);
+      ?await runNativeReversiAnalysis(snapshot.board,snapshot.turn,nativePath.value,
+        forced||playing||hinting?nativeLevel:Math.min(nativeLevel,12),controller.signal,
+        forced||playing||hinting?30000:7000,hinting?3:1)
+      :await runBrowserReversiAnalysis({board:snapshot.board,turn:snapshot.turn,
+        timeMs:forced?850:playing?450:hinting?350:160,candidateCount:hinting?3:1},controller.signal);
     if(ticket!==generation||controller.signal.aborted||history.value[best]!==snapshot)return;
-    if(report.move===null||!reversiMoves(snapshot.board,snapshot.turn).some(m=>m.index===report.move))throw new Error('引擎未返回合法落点。');
+    const legalMoves=new Set(reversiMoves(snapshot.board,snapshot.turn).map(m=>m.index));
+    if(hinting){
+      if(!mayHint.value||snapshot!==active.value)return;
+      const candidates=[...new Map((report.candidates??[])
+        .filter(candidate=>legalMoves.has(candidate.move)&&Number.isFinite(candidate.score))
+        .map(candidate=>[candidate.move,candidate])).values()].slice(0,3);
+      if(!candidates.length)throw new Error('暂无可用的推荐落点。');
+      hintReports.value=new Map(hintReports.value).set(snapshot,candidates);
+      if(!samples.value.has(best))saveResult(best,candidates[0]);
+      return;
+    }
+    if(report.move===null||!legalMoves.has(report.move))throw new Error('引擎未返回合法落点。');
     saveResult(best,report);
     if(playing||forced)fullSearches.add(snapshot);
     if(playing&&mode.value==='computer'&&previewStep.value===null&&live.value===snapshot)commit(report.move);
   } catch(error){
-    if(ticket===generation&&!controller.signal.aborted&&(best===total.value||forced))problem.value=error instanceof Error?error.message:String(error);
+    if(ticket!==generation||controller.signal.aborted)return;
+    const message=error instanceof Error?error.message:String(error);
+    if(hinting)hintError.value={position:snapshot,message};
+    else if(best===total.value||forced)problem.value=message;
   } finally {
     if(request===controller){
-      request=null;runningStep.value=null;
+      request=null;runningStep.value=null;activeHint=null;
       if(forced&&manualStep.value===best)manualStep.value=null;
       schedule();
     }
@@ -200,7 +214,7 @@ function commit(index:number){
   const after=placeReversi(live.value,index);
   if(!after)return;
   history.value=[...history.value,after];
-  showHint.value=false;problem.value='';
+  problem.value='';
   if(after.finished)saveResult(total.value,{move:null,score:countReversi(after.board).difference});
   sound.play(after.finished?'end':'move');schedule();
 }
@@ -213,14 +227,19 @@ function manualAnalysis(){
 }
 function preview(step:number){
   if(step<0||step>total.value)return;
-  previewStep.value=step===total.value?null:step;showHint.value=false;
+  previewStep.value=step===total.value?null:step;
   if(previewStep.value===null)resumeLive();
 }
 function resumeLive(){
   if(mode.value==='computer'&&live.value.turn==='white'&&!fullSearches.has(live.value))attempted.delete(total.value);
   schedule();
 }
-function unbindPreview(){previewStep.value=null;showHint.value=false;resumeLive();}
+function unbindPreview(){previewStep.value=null;resumeLive();}
+function toggleHints(){
+  showHint.value=!showHint.value;hintError.value=null;
+  if(!showHint.value&&activeHint)stop();
+  schedule();
+}
 function undo(){
   if(total.value===0)return;
   if(runningStep.value!==null)attempted.delete(runningStep.value);
@@ -230,17 +249,20 @@ function undo(){
   history.value=history.value.slice(0,next+1);
   samples.value=new Map([...samples.value].filter(([step])=>step<=next));
   for(const step of attempted)if(step>next)attempted.delete(step);
-  previewStep.value=null; showHint.value=false; problem.value='';
+  hintReports.value=new Map([...hintReports.value].filter(([position])=>history.value.includes(position)));
+  previewStep.value=null; hintError.value=null; problem.value='';
   sound.play('undo');schedule();
 }
 function reset(){
   stop();
   history.value=[createReversi()];samples.value=new Map();attempted.clear();
-  focusIndex.value=19;previewStep.value=null;showHint.value=false;problem.value='';
+  focusIndex.value=19;previewStep.value=null;hintReports.value=new Map();hintError.value=null;problem.value='';
   sound.play('begin');schedule();
 }
 function coordinateLabel(index:number,piece:ReversiCell){
-  return `${reversiCoordinate(index)} ${piece?labelColor(piece):canPlace.value&&legal.value.has(index)?'可落子':'空位'}`;
+  const hint=hintByMove.value.get(index);
+  const base=piece?labelColor(piece):canPlace.value&&legal.value.has(index)?'可落子':'空位';
+  return [reversiCoordinate(index),base,hint?'AI 第 '+hint.rank+' 选，黑方估分 '+Number(hint.score.toFixed(1)):''].filter(Boolean).join(' ');
 }
 function navigateBoard(e:KeyboardEvent,index:number){
   let next=index;
@@ -257,14 +279,18 @@ function navigateBoard(e:KeyboardEvent,index:number){
   (button.parentElement?.children[next] as HTMLButtonElement|undefined)?.focus();
 }
 
+watch(active,()=>{
+  if(activeHint&&activeHint!==active.value)stop();
+  hintError.value=null;
+  schedule();
+},{flush:'sync'});
 watch(mode,()=>{
   if(runningStep.value!==null)attempted.delete(runningStep.value);
   stop();attempted.delete(total.value);problem.value='';schedule();
 });
 watch([source,nativePath,level],()=>{
-  stop();attempted.clear();fullSearches=new WeakSet();samples.value=new Map();showHint.value=false;problem.value='';
-  save('cel-reversi-source',source.value); if(desktop)save(EGAROUCID_PATH_STORAGE_KEY,nativePath.value);
-  save('cel-reversi-level',String(level.value));schedule();
+  stop();attempted.clear();fullSearches=new WeakSet();samples.value=new Map();
+  hintReports.value=new Map();hintError.value=null;problem.value='';schedule();
 });
 onActivated(()=>{visible=true;schedule();});
 onDeactivated(()=>{visible=false;if(runningStep.value!==null)attempted.delete(runningStep.value);stop();});
@@ -289,7 +315,8 @@ onBeforeUnmount(()=>{visible=false;stop();});
 .square:nth-child(8n){border-right:0}.square:nth-last-child(-n+8){border-bottom:0}.square.legal{cursor:pointer}.square.legal:hover,.square.suggest{background:#e7f2d94a}
 .square:focus-visible{outline:2px solid #faffd1;outline-offset:-2px;z-index:2}
 .legal-dot{width:14%;aspect-ratio:1;background:#cdebd485;border-radius:50%;pointer-events:none}
-.square.suggest .legal-dot{width:26%;background:#e8f4b4;box-shadow:0 0 0 3px #d2e8b159}
+.hint-badge{display:grid;place-items:center;pointer-events:none;aspect-ratio:1;width:55%;max-width:32px;border-radius:50%;background:#f7f4e4;color:#194e3d;box-shadow:0 1px 4px #102c2466;font-size:clamp(11px,1.6vw,15px);font-weight:750;font-variant-numeric:tabular-nums}
+.hint-badge.first{background:#17654c;color:#fff9e8;outline:1.5px solid #f8edc7;outline-offset:1px}
 .disc,.player-disc{display:block;aspect-ratio:1;border-radius:50%;pointer-events:none}
 .disc{width:76%;position:absolute;box-shadow:0 2px 2px #10251f80,inset 0 1px 1px #ffffff43,inset 0 -2px #00000025}
 .black{background:radial-gradient(circle at 37% 27%,#506057,#1d2823 58%,#0d1712 93%);outline:1px solid #152019}
@@ -299,15 +326,12 @@ onBeforeUnmount(()=>{visible=false;stop();});
 @keyframes flip-in{0%{transform:rotateY(77deg)}100%{transform:rotateY(0)}}
 .board-actions,.analysis-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.board-actions{margin-top:14px}
 .board-actions button,.analysis-actions button,.return-now{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;min-height:37px;background:var(--paper-surface);border:1px solid var(--paper-line);color:var(--paper-ink);border-radius:7px;font-weight:620;cursor:pointer}
-.board-actions button:not(:disabled):hover,.analysis-actions button:not(:disabled):hover,.return-now:hover,.analysis-actions button[aria-pressed=true]{background:#e0eadf;color:#265244}
+.board-actions button:not(:disabled):hover,.analysis-actions button:not(:disabled):hover,.return-now:hover,.board-actions button[aria-pressed=true]{background:#e0eadf;color:#265244}
 .board-actions button:disabled,.analysis-actions button:disabled{opacity:.48;cursor:default}.return-now{margin-top:9px;width:100%}
 .score-panel{display:grid;grid-template-columns:1fr 1fr;gap:8px}.player{display:grid;grid-template-columns:auto 1fr auto;gap:7px;align-items:center;min-height:47px;padding:4px 11px;border:1px solid var(--paper-line);border-radius:9px;background:var(--paper-surface);font-size:13px}
 .player.active{background:#e1eae0;border-color:#b2c6b7}.player-disc{width:13px}.player strong{font-size:21px;font-weight:725;font-variant-numeric:tabular-nums}
 .game-status{color:var(--paper-muted);font-size:13px;margin:0 1px 4px}.analysis-error{color:#9c3930;font-size:13px;margin:0;overflow-wrap:anywhere}
-.engine{background:var(--paper-surface);border:1px solid var(--paper-line);border-radius:8px;padding:9px 12px}
-.engine summary{cursor:pointer;font-weight:650;font-size:13px;min-height:21px}.web-source{font-size:13px;font-weight:650;margin:0;min-height:21px}.engine summary span,.web-source span{float:right;font-weight:550;color:var(--paper-muted)}
-.engine-fields,.engine-fields label {display:grid;gap:7px}.engine-fields:not(:empty){margin-top:12px}.engine-fields label{font-size:12px}
-.engine input,.engine select{min-width:0;width:100%;box-sizing:border-box;padding:6px 9px;background:#fafbf6;color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:5px;font:inherit}
+.hint-notice{margin:8px 2px 0;color:var(--paper-muted);font-size:13px}
 @media(max-width:740px){.reversi-shell{padding:23px 16px 30px}.workspace{grid-template-columns:minmax(0,1fr);gap:20px}.position{margin-inline:auto}.heading{margin-bottom:15px}}
 @media(prefers-reduced-motion:reduce){.disc.flip{animation:none}}
 </style>

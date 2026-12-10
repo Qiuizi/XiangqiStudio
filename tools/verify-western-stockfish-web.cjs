@@ -10,10 +10,12 @@ async function run(){
       p.on('request',req=>requests.push(req.url()));
       p.on('pageerror',err=>errors.push(err.message));
       const room=new URL(root); room.searchParams.set('game','chess');
-      await p.goto(room.href);
-      const title=p.getByRole('heading',{name:'国际象棋',exact:true});
-      await title.waitFor();
+      const lobby = new URL(room);
+      lobby.searchParams.delete('game');
+      await p.goto(lobby.href);
       assert.equal(requests.filter(url=>url.includes('stockfish-19-lite-single')).length,0);
+      await p.goto(room.href);
+      await p.getByRole('heading',{name:'国际象棋',exact:true}).waitFor();
       assert.equal(await p.evaluate(()=>crossOriginIsolated),false);
       const start=p.getByRole('button',{name:'分析当前局面',exact:true});
       await start.click();
@@ -30,9 +32,9 @@ async function run(){
       assert.equal(await p.locator('.analysis-lines li').count(),0);
       await start.click();await first.waitFor({timeout:14000});
       const mode=p.getByRole('combobox',{name:'对局模式'});
-      await mode.selectOption('web');
+      await mode.selectOption('computer');
       await square('e2').click();await square('e4').click();
-      await p.waitForFunction(()=>document.querySelector('.moves li strong:nth-of-type(2)')?.textContent?.trim(),null,{timeout:14000});
+      await p.waitForFunction(()=>document.querySelector('.moves li button:nth-of-type(2)')?.textContent?.trim(),null,{timeout:14000});
       assert.match(await p.locator('.turn-card').textContent(),/白方走棋/);
       assert.equal(await p.locator('.analysis-lines li').count(),0);
       await p.getByRole('button',{name:'悔棋',exact:true}).click();
