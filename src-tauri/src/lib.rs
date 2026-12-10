@@ -1,3 +1,4 @@
+mod egaroucid;
 mod engine;
 mod katago;
 mod rapfi;
@@ -200,6 +201,26 @@ async fn katago_cancel(
     Ok(())
 }
 
+#[tauri::command]
+async fn egaroucid_analyze(
+    state: State<'_, egaroucid::EgaroucidService>,
+    executable: String,
+    board: String,
+    side: String,
+    level: u8,
+    timeout_ms: Option<u64>,
+    request_id: String,
+) -> Result<egaroucid::EgaroucidAnalysis, String> {
+    state
+        .analyze(executable, board, side, level, timeout_ms, request_id)
+        .await
+}
+
+#[tauri::command]
+fn egaroucid_cancel(state: State<'_, egaroucid::EgaroucidService>, request_id: String) {
+    state.cancel(&request_id);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let engine_state: SharedEngine = Arc::new(Mutex::new(EngineState::new()));
@@ -212,6 +233,8 @@ pub fn run() {
     let go_engine = katago::KataGoService::default();
     let rapfi_exit = rapfi_engine.clone();
     let go_exit = go_engine.clone();
+    let reversi_engine = egaroucid::EgaroucidService::default();
+    let reversi_exit = reversi_engine.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -219,6 +242,7 @@ pub fn run() {
         .manage(chess_engine)
         .manage(rapfi_engine)
         .manage(go_engine)
+        .manage(reversi_engine)
         .invoke_handler(tauri::generate_handler![
             start_engine,
             search_position,
@@ -236,7 +260,9 @@ pub fn run() {
             rapfi_analyze,
             rapfi_cancel,
             katago_analyze,
-            katago_cancel
+            katago_cancel,
+            egaroucid_analyze,
+            egaroucid_cancel
         ])
         .on_window_event(move |_window, event| {
             if let tauri::WindowEvent::Destroyed = event {
@@ -245,9 +271,11 @@ pub fn run() {
                 let chess_engine = chess_engine_exit.clone();
                 let rapfi_engine = rapfi_exit.clone();
                 let go_engine = go_exit.clone();
+                let reversi_engine = reversi_exit.clone();
                 tauri::async_runtime::spawn(async move {
                     rapfi_engine.cancel(None).await;
                     go_engine.cancel(None).await;
+                    reversi_engine.close().await;
                     chess_engine.cancel(None).await;
                     let _ = stop_engine_internal(state_clone).await;
                 });
