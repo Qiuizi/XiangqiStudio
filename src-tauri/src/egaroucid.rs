@@ -1,5 +1,5 @@
 // Official Egaroucid for Console protocol, separate process with its original resources.
-// Version 7.8.2: mode 3, setboard <64 cells> <side>, level N, and go in quiet + showvalue mode.
+// Version 7.8.2: mode 3, setboard <64 cells> <side>, level N, quiet go and ranked hint N table.
 use serde::Serialize;
 use std::{
     collections::{HashMap, VecDeque},
@@ -50,6 +50,14 @@ pub struct EgaroucidAnalysis {
     #[serde(rename = "move")]
     pub best_move: Option<usize>,
     pub score: Option<i16>,
+    pub candidates: Vec<EgaroucidCandidate>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct EgaroucidCandidate {
+    #[serde(rename = "move")]
+    pub index: usize,
+    pub score: i16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -91,6 +99,7 @@ impl EgaroucidService {
         level: u8,
         timeout_ms: Option<u64>,
         request_id: String,
+        candidate_count: u8,
     ) -> Result<EgaroucidAnalysis, String> {
         if request_id.is_empty() || request_id.len() > 100 {
             return Err("无效的黑白棋请求编号。".into());
@@ -98,16 +107,21 @@ impl EgaroucidService {
         if !(1..=60).contains(&level) {
             return Err("Egaroucid 等级须为 1–60。".into());
         }
+        if !(1..=3).contains(&candidate_count) {
+            return Err("Egaroucid 建议数量须为 1–3。".into());
+        }
         let timeout_ms = timeout_ms.unwrap_or(30_000);
         if !(250..=180_000).contains(&timeout_ms) {
             return Err("Egaroucid 分析时限须为 250–180000 毫秒。".into());
         }
         let side = Side::parse(&side)?;
         let board = parse_board(&board)?;
-        if !(0..64).any(|index| legal_move(board, index, side)) {
+        let legal_count = (0..64).filter(|index| legal_move(board, *index, side)).count();
+        if legal_count == 0 {
             return Ok(EgaroucidAnalysis {
                 best_move: None,
                 score: None,
+                candidates: Vec::new(),
             });
         }
         let (tx, mut cancel) = oneshot::channel();
@@ -155,7 +169,11 @@ impl EgaroucidService {
                     process = Some(Session::open(path).await?);
                 }
                 let session = process.as_mut().ok_or("Egaroucid 未启动。")?;
-                session.analyze(board, side, level).await
+                if candidate_count == 1 {
+                    session.analyze(board, side, level).await
+                } else {
+                    session.hints(board, side, level, legal_count.min(usize::from(candidate_count))).await
+                }
             }) => result.unwrap_or_else(|_| Err("Egaroucid 分析超时。请降低等级或延长时限。".into())),
         };
         if result.is_ok() {
@@ -322,6 +340,40 @@ impl Session {
         Ok(EgaroucidAnalysis {
             best_move: Some(best_move),
             score: Some(score),
+            candidates: vec![EgaroucidCandidate { index: best_move, score }],
+        })
+    }
+
+    async fn hints(
+        &mut self,
+        board: &str,
+        side: Side,
+        level: u8,
+        count: usize,
+    ) -> Result<EgaroucidAnalysis, String> {
+        // hint does not change the position and prints a header even in quiet mode.
+        self.write(&format!(
+            "level {level}\nsetboard {board} {}\nhint {count}\n",
+            side.letter() as char
+        ))
+        .await?;
+        let header = self.line().await?;
+        if !hint_table_fields(&header).is_some_and(|fields| fields[2] == "Move" && fields[3] == "Score") {
+            return Err("Egaroucid 建议表格式不受支持。".into());
+        }
+        let mut candidates: Vec<EgaroucidCandidate> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let row = self.line().await?;
+            let (index, score) = parse_hint_row(&row, side)?;
+            if !legal_move(board, index, side) || candidates.iter().any(|candidate| candidate.index == index) {
+                return Err("Egaroucid 返回了非法或重复的建议。".into());
+            }
+            candidates.push(EgaroucidCandidate { index, score });
+        }
+        Ok(EgaroucidAnalysis {
+            best_move: candidates.first().map(|candidate| candidate.index),
+            score: candidates.first().map(|candidate| candidate.score),
+            candidates,
         })
     }
 }
@@ -353,6 +405,16 @@ fn parse_result(output: &str, side: Side) -> Result<(usize, i16), String> {
         }
     }
     Err("Egaroucid 未返回可用的落点和数字评估。".into())
+}
+
+fn hint_table_fields(line: &str) -> Option<Vec<&str>> {
+    let fields: Vec<_> = line.strip_prefix('|')?.strip_suffix('|')?.split('|').map(str::trim).collect();
+    (fields.len() == 7).then_some(fields)
+}
+
+fn parse_hint_row(output: &str, side: Side) -> Result<(usize, i16), String> {
+    let fields = hint_table_fields(output).ok_or("Egaroucid 建议表行无效。")?;
+    parse_result(&format!("{} {}", fields[2], fields[3]), side)
 }
 
 fn legal_move(board: &str, index: usize, side: Side) -> bool {
@@ -407,6 +469,16 @@ mod tests {
     }
 
     #[test]
+    fn parses_official_hint_table_disc_scores_for_both_sides() {
+        let book = "|           Book|              -|             e6|             +0|  000:00:00.000|              0|              0|";
+        let search = "|             12|          8@98%|             c3|             +4|  000:00:00.067|             27|            402|";
+        assert_eq!(parse_hint_row(book, Side::Black), Ok((44, 0)));
+        assert_eq!(parse_hint_row(search, Side::White), Ok((18, -4)));
+        assert!(parse_hint_row("|12|8@98%|c3|BAD|0|27|402|", Side::Black).is_err());
+        assert!(parse_hint_row("c3 +4", Side::Black).is_err());
+    }
+
+    #[test]
     fn validates_board_and_does_not_accept_stale_or_occupied_move() {
         let board = opening();
         assert!(parse_board(&board).is_ok());
@@ -437,6 +509,7 @@ mod tests {
                 8,
                 None,
                 "late-request".into(),
+                1,
             )
             .await;
         assert_eq!(result, Err(CANCELLED.into()));
@@ -451,7 +524,7 @@ mod tests {
         let board = opening();
         let path = path.to_string_lossy().to_string();
         let mut pid = None;
-        for (n, name, side) in [(1, "black", Side::Black), (2, "white", Side::White)] {
+        for (n, name, side, count) in [(1, "black", Side::Black, 3), (2, "white", Side::White, 3), (3, "black", Side::Black, 1)] {
             let result = service
                 .analyze(
                     path.clone(),
@@ -460,11 +533,19 @@ mod tests {
                     8,
                     None,
                     format!("real-{n}"),
+                    count,
                 )
                 .await
                 .unwrap();
             assert!(legal_move(&board, result.best_move.unwrap(), side));
             assert!(result.score.is_some());
+            assert_eq!(result.candidates.len(), usize::from(count));
+            assert!(result.candidates.iter().all(|c| legal_move(&board, c.index, side)));
+            assert!(result.candidates.windows(2).all(|set| if side == Side::Black {
+                set[0].score >= set[1].score
+            } else {
+                set[0].score <= set[1].score
+            }));
             let running = service.session.lock().await.as_ref().unwrap().child.id();
             assert!(running.is_some());
             assert_eq!(running, pid.or(running));

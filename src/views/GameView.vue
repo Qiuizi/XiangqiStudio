@@ -2,7 +2,7 @@
   <div class="game-view-container" :class="{ 'left-collapsed': isLeftCollapsed, 'right-collapsed': isRightCollapsed }">
     <header class="xiangqi-title"><h1>中国象棋</h1></header>
     <div class="move-guide">
-      <button type="button" :disabled="previewStep!==null" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide()">
+      <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide(previewFen)">
         <Lightbulb :size="15" aria-hidden="true" />
         {{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
       </button>
@@ -46,7 +46,8 @@
           :last-move="previewStep===null ? gameStore.lastMove : (gameStore.history[previewStep-1]??null)"
           :in-check-king-pos="previewBoard ? null : gameStore.inCheckKingPos"
           :flipped="gameStore.flipped"
-          :ai-arrow="previewBoard ? null : (gameStore.moveGuide ?? analysisArrow)"
+          :ai-arrow="gameStore.moveGuideEnabled ? gameStore.moveGuide : (previewBoard ? null : analysisArrow)"
+          :ranked-hints="gameStore.moveGuideCandidates"
           :is-guide-arrow="!!gameStore.moveGuide"
           @select="onSelectSquare"
           @move="onMakeMove"
@@ -90,10 +91,9 @@ const analysisArrow = computed(() => gameStore.activeAnalysisFen === gameStore.c
 const isLeftCollapsed = ref(false);
 const isRightCollapsed = ref(false);
 const previewStep=ref<number|null>(null);
-const previewBoard=computed(()=>{
-  const fen=previewStep.value===null ? null : gameStore.trendFrames[previewStep.value];
-  return fen ? new XiangqiBoard(fen) : null;
-});
+const previewFen=computed(()=>previewStep.value===null ? null : gameStore.trendFrames[previewStep.value] ?? null);
+const previewBoard=computed(()=>previewFen.value ? new XiangqiBoard(previewFen.value) : null);
+watch(previewFen,gameStore.setMoveGuidePosition);
 function showTrendStep(step:number){
   previewStep.value=step===gameStore.history.length ? null : step;
 }

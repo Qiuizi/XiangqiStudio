@@ -216,6 +216,13 @@
         />
       </svg>
 
+      <div v-if="rankedPoints.length" class="ranked-hint-layer" aria-label="AI 推荐落点">
+        <span v-for="point in rankedPoints" :key="point.move.uci" class="ranked-hint"
+          :class="{ first: point.rank === 1 }" :data-ai-hint-rank="point.rank"
+          :aria-label="`第 ${point.rank} 选：${point.move.notation}`" role="img"
+          :style="{ left: point.x+'px', top: point.y+'px' }">{{ point.rank }}</span>
+      </div>
+
       <!-- One delegated pointer target, not 90 nodes and handlers. -->
       <div v-if="keyboardActive" class="keyboard-cursor" :style="positionStyle(keyboardPos)" aria-hidden="true" />
       <span class="sr-only" aria-live="polite">{{ keyboardActive ? keyboardLabel : '' }}</span>
@@ -283,6 +290,7 @@ const props = defineProps<{
   flipped?: boolean;
   aiArrow?: { from: Position; to: Position } | null;
   isGuideArrow?: boolean;
+  rankedHints?: Move[];
 }>();
 
 const emit = defineEmits<{
@@ -443,6 +451,12 @@ const aiArrowCoord = computed(() => {
   const inset = distance ? Math.min(0.46, (pieceSize.value * 0.56) / distance) : 0;
   return { from: start, to: { x: end.x - (end.x - start.x) * inset, y: end.y - (end.y - start.y) * inset } };
 });
+
+const rankedPoints = computed(() => (props.rankedHints ?? []).slice(0,3).map((move,i,all)=>{
+  const { x,y } = getCoord(move.to.file,move.to.rank);
+  const duplicate = all.slice(0,i).filter(other=>other.to.file===move.to.file&&other.to.rank===move.to.rank).length;
+  return { x:x+duplicate*12, y:y+duplicate*12, rank:i+1, move };
+}));
 
 // 十字星位花点固定视觉位置 (视觉第 2, 3, 6, 7 行)
 const starPositions = [
@@ -647,6 +661,10 @@ onUnmounted(() => {
   pointer-events: none;
   z-index: 8;
 }
+
+.ranked-hint-layer{position:absolute;inset:0;z-index:18;pointer-events:none}
+.ranked-hint{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;display:grid;place-items:center;border-radius:100%;border:1.5px solid #1d684d;background:#fffcf1;color:#194431;font-size:11px;font-weight:750;line-height:1;box-shadow:0 1px 4px #16291c40}
+.ranked-hint.first{color:#fff;background:#17654b;border-color:#fff4d8}
 
 /* 8. 合法走法落点提示层 (Move Hints) */
 .move-hint-layer {

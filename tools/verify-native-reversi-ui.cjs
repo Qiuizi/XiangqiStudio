@@ -15,7 +15,13 @@ const root=process.env.PREVIEW_URL||'http://127.0.0.1:4173/';
     window.__TAURI_INTERNALS__={
       invoke(command,args){
         calls.push({command,args});
-        if(command==='egaroucid_analyze')return new Promise(resolve=>setTimeout(()=>resolve({move:args.side==='black'?19:18,score:args.side==='black'?-2:4}),350));
+        if(command==='egaroucid_analyze'){
+          const black=args.side==='black';
+          const moves=black?[19,26,37]:[18,20,34];
+          const score=black?-2:4;
+          const candidates=moves.slice(0,args.candidateCount||1).map((move,i)=>({move,score:score+(black?-i:i)}));
+          return new Promise(resolve=>setTimeout(()=>resolve({...candidates[0],candidates}),350));
+        }
         return Promise.resolve(null);
       }, transformCallback(){return 1;},
     };
@@ -62,6 +68,26 @@ const root=process.env.PREVIEW_URL||'http://127.0.0.1:4173/';
   const afterSwitch=await page.evaluate(()=>window.nativeReversiCalls.filter(call=>call.command==='egaroucid_analyze'&&call.args.side==='white'));
   assert.equal(afterSwitch.length,beforeSwitch.length+1);
   assert.equal(afterSwitch.at(-1).args.level,21);
+  await page.getByRole('button',{name:'双人',exact:true}).click();
+  await page.getByRole('button',{name:'重新开局',exact:true}).click();
+  const hints=page.getByRole('button',{name:'AI 提示',exact:true});
+  assert.equal(await page.getByRole('textbox',{name:'Egaroucid 程序路径'}).count(),0);
+  await hints.click();
+  const badges=board.locator('.hint-badge');
+  await badges.nth(2).waitFor();
+  assert.equal(await board.locator('.disc').count(),4);
+  assert.deepEqual((await badges.allTextContents()).sort(),['1','2','3']);
+  const nativeHint=await page.evaluate(()=>window.nativeReversiCalls.find(call=>call.args?.candidateCount===3));
+  assert.equal(nativeHint.args.level,21);
+  await board.locator('[data-square="D3"]').click();
+  await badges.nth(2).waitFor();
+  const whiteHint=await page.evaluate(()=>window.nativeReversiCalls.find(call=>call.args?.candidateCount===3&&call.args.side==='white'));
+  assert.equal(whiteHint.args.level,21);
+  assert.equal(await board.locator('.disc').count(),5);
+  await point(0).click();
+  await badges.nth(2).waitFor();
+  assert.equal(await board.locator('.disc').count(),4);
+  assert.equal(await badges.first().locator('..').getAttribute('aria-disabled'),'true');
   assert.deepEqual(errors,[]);
   console.log('Mocked Windows IPC: selected native source for opening, live after move, manual analysis, cancellation, AI response, and signed numeric scores.');
  }finally{await browser.close();}

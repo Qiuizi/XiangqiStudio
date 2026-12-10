@@ -191,6 +191,9 @@
               >
                 时间
               </button>
+              <button type="button" class="mode-chip"
+                :aria-pressed="engineSettings.analysisSearchType === 'nodes'"
+                @click="engineSettings.analysisSearchType = 'nodes'">节点</button>
             </div>
 
             <div v-if="engineSettings.analysisSearchType === 'depth'" class="sub-input-row">
@@ -218,6 +221,12 @@
                 class="num-input-wide"
               />
               <span class="unit-text">毫秒</span>
+            </div>
+            <div v-else-if="engineSettings.analysisSearchType === 'nodes'" class="sub-input-row">
+              <span>分析节点</span>
+              <input type="number" min="10000" max="1000000000" step="10000"
+                aria-label="分析节点" v-model.number="engineSettings.analysisNodes" class="num-input-wide" />
+              <span class="unit-text">节点</span>
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import type { ReversiCandidate } from './reversiSearch';
 
 export const EGAROUCID_PATH_STORAGE_KEY = 'cel-egaroucid-path';
 
@@ -6,6 +7,7 @@ export interface NativeReversiAnalysis {
   readonly move: number | null;
   /** Egaroucid's estimated final disc difference, always from black's perspective. */
   readonly score: number | null;
+  readonly candidates: readonly ReversiCandidate[];
 }
 
 type Color = 'black' | 'white';
@@ -19,6 +21,7 @@ export async function runNativeReversiAnalysis(
   level: number,
   signal: AbortSignal,
   timeoutMs?: number,
+  candidateCount = 1,
 ): Promise<NativeReversiAnalysis> {
   signal.throwIfAborted();
   if (!isTauri()) throw new Error('本机 Egaroucid 只能在桌面版使用。');
@@ -31,7 +34,7 @@ export async function runNativeReversiAnalysis(
   signal.addEventListener('abort', abort, { once: true });
   try {
     const result = await invoke<NativeReversiAnalysis>('egaroucid_analyze', {
-      executable, board: encoded, side: turn, level, timeoutMs, requestId: id,
+      executable, board: encoded, side: turn, level, timeoutMs, candidateCount, requestId: id,
     });
     signal.throwIfAborted();
     return result;

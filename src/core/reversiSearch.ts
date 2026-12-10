@@ -1,7 +1,8 @@
 import { applyReversiMove, countReversi, reversiMoves, reversiOther, type ReversiBoard, type ReversiColor } from './reversi';
 
-export type ReversiSearchResult = {move: number | null; score: number | null};
-export type ReversiSearchRequest = {board: ReversiBoard; turn: ReversiColor; timeMs: number};
+export type ReversiCandidate = {readonly move: number; readonly score: number};
+export type ReversiSearchResult = {move: number | null; score: number | null; candidates?: readonly ReversiCandidate[]};
+export type ReversiSearchRequest = {board: ReversiBoard; turn: ReversiColor; timeMs: number; candidateCount?: number};
 
 const weights = [
   24,-7,4,2,2,4,-7,24,
@@ -24,9 +25,11 @@ function positionScore(board: ReversiBoard, blackMoves: number, whiteMoves: numb
   return Math.max(-63, Math.min(63, square * .28 + (blackMoves - whiteMoves) * 1.9 + corners * 6 + difference * late * .65));
 }
 
-export function searchReversi({board,turn,timeMs}: ReversiSearchRequest): ReversiSearchResult {
+export function searchReversi({board,turn,timeMs,candidateCount=1}: ReversiSearchRequest): ReversiSearchResult {
   const moves = reversiMoves(board, turn);
-  if (!moves.length) return {move:null,score:null};
+  if (!moves.length) return {move:null,score:null,candidates:[]};
+  const count = Math.max(1, Math.min(3, Math.floor(candidateCount) || 1));
+  const perspective = turn === 'black' ? 1 : -1;
   const end = performance.now() + Math.max(30,Math.min(1800,timeMs));
   const interrupted = Symbol();
   let nodes = 0;
@@ -55,19 +58,26 @@ export function searchReversi({board,turn,timeMs}: ReversiSearchRequest): Revers
   const maxDepth = Math.min(10,countReversi(board).empty);
   for (let depth=1; depth<=maxDepth; depth++) {
     let best = -Infinity, move = moves[0].index;
+    const ranked: ReversiCandidate[] = [];
     const previous = result.move;
     moves.sort((a,b)=> a.index===previous ? -1 : b.index===previous ? 1 : weights[b.index]-weights[a.index]);
     try {
       for (const m of moves) {
         if (depth > 1 && performance.now() >= end) throw interrupted;
-        const value = -search(applyReversiMove(board,m),reversiOther(turn),depth-1,-Infinity,-best);
+        // Cutoff bounds suffice for picking one move, but not for ranking alternatives.
+        const value = -search(applyReversiMove(board,m),reversiOther(turn),depth-1,-Infinity,count===1?-best:Infinity);
+        if (count>1) ranked.push({move:m.index,score:value*perspective});
         if (value > best) {best=value;move=m.index;}
       }
     } catch (error) {
       if (error !== interrupted) throw error;
       break;
     }
-    result = {move,score:turn==='black'?best:-best};
+    const score = best * perspective;
+    const candidates = count===1 ? [{move,score}] :
+      ranked.sort((a,b)=>(b.score-a.score)*perspective).slice(0,count);
+    // Only return completed iterations: candidates were compared at the same depth.
+    result = {move,score,candidates};
   }
   return result;
 }

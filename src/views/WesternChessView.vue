@@ -6,6 +6,10 @@
           <span role="status">{{ stepLabel(previewStep) }} · 只读回看</span>
           <button class="text-btn" type="button" @click="previewStep = null">返回当前对局</button>
         </div>
+        <section class="board-hints" aria-label="棋盘提示">
+          <button type="button" class="text-btn ai-hint-toggle" :aria-pressed="hintsOn" @click="hintsOn = !hintsOn">AI 提示</button>
+          <span v-if="hintsOn" class="hint-status" role="status">{{ hintStatus }}</span>
+        </section>
         <div ref="boardEl" class="chessboard" role="group" aria-label="国际象棋棋盘">
           <div class="board-grid">
             <button
@@ -18,7 +22,7 @@
                 recent: displayedMove?.from === square.id || displayedMove?.to === square.id,
                 checked: displayedCheck && square.piece?.type === 'k' && square.piece?.color === displayedTurn,
               }"
-              :aria-label="square.label"
+              :aria-label="squareAria(square.id, square.label)"
               :data-square="square.id"
               :aria-pressed="previewStep === null && selected === square.id"
               :disabled="boardLocked"
@@ -27,9 +31,20 @@
               <span v-if="square.rankLabel" class="rank-label" aria-hidden="true">{{ square.rankLabel }}</span>
               <span v-if="square.fileLabel" class="file-label" aria-hidden="true">{{ square.fileLabel }}</span>
               <PieceIcon v-if="square.piece" :kind="square.piece.type" :side="square.piece.color" />
+              <span v-if="hintBadges.get(square.id)" class="hint-badge"
+                :class="{ first: hintBadges.get(square.id)?.some(h => h.rank === 1) }"
+                :title="hintDescription(square.id)"
+                :data-hint-square="square.id" aria-hidden="true">{{ hintBadges.get(square.id)?.map(h => h.rank).join('·') }}</span>
             </button>
           </div>
         </div>
+        <ol v-if="visibleHints.length" class="hint-picks" aria-label="AI 推荐走法">
+          <li v-for="pick in visibleHints" :key="pick.uci" :title="pick.from + ' → ' + pick.to">
+            <strong>{{ pick.rank }}</strong><span>{{ pick.san }}</span>
+          </li>
+        </ol>
+        <button v-if="(hintsOn || nativeEngine) && usingNativeAnalysis && !executable" type="button" class="text-btn hint-setup"
+          @click="requestEngineSettings('westernChess')">打开引擎设置</button>
       </div>
 
       <aside class="chess-panel">
@@ -42,15 +57,6 @@
           <small v-if="previewStep === null && nativeEngine && busy && nativePlayingDepth">深度 {{ nativePlayingDepth }}</small>
         </div>
         <section class="chess-trend" aria-label="局势趋势">
-          <div class="trend-heading">
-            <label v-if="desktop">评分来源
-              <select v-model="trendSource" aria-label="趋势评分来源">
-                <option value="native">Stockfish 完整版</option>
-                <option value="web">Stockfish Lite</option>
-              </select>
-            </label>
-            <small v-else>Stockfish Lite</small>
-          </div>
           <PositionTrend :points="trendPoints" :step="previewStep ?? history.length" :total="history.length"
             top-label="白方占优" bottom-label="黑方占优" live :pending="livePending" :empty="trendEmpty" @select="previewAt" />
           <ul v-if="mateSamples.length" class="mate-samples" aria-label="将杀记录">
@@ -64,42 +70,9 @@
         <label class="field">对局模式
           <select v-model="mode" :disabled="previewStep !== null" @change="resetGame">
             <option value="local">同屏双人</option>
-            <option value="web">人机对弈（浏览器 Stockfish Lite，执白）</option>
-            <option v-if="desktop" value="engine">人机对弈（桌面 Stockfish 完整版，执白）</option>
+            <option value="computer">人机对弈（执白）</option>
           </select>
         </label>
-        <div v-if="mode === 'web'" class="engine-details">
-          <label class="field">浏览器引擎强度：{{ skill }}
-            <input v-model.number="skill" type="range" min="0" max="20" :disabled="busy" />
-          </label>
-        </div>
-        <p v-if="nativeEngine" class="hint">完整棋力 · {{ nativePlayLimit === 'manual' ? '持续搜索，手动令电脑落子' : `每步搜索 ${nativePlaySeconds || '—'} 秒，可提前落子` }}。</p>
-        <details v-if="showNativeSettings" class="engine-details" open>
-          <summary>桌面 Stockfish 设置</summary>
-          <label class="field">Stockfish 可执行文件
-            <input v-model.trim="executable" :disabled="busy || analyzing" placeholder="已解压的 Stockfish 19 可执行文件绝对路径" />
-          </label>
-          <p class="hint">请先<a :href="STOCKFISH_NATIVE_RELEASE" target="_blank" rel="noopener noreferrer" @click.prevent="openStockfishReleases">下载官方 Stockfish 19 完整版</a>，解压后填写可执行文件的绝对路径。此版本没有附带桌面引擎，也不会自动改用 Lite。</p>
-          <div class="native-settings">
-            <label class="field">线程数（留空自动）
-              <input v-model.number="threads" type="number" inputmode="numeric" min="1" max="1024" step="1" :disabled="busy || analyzing" />
-            </label>
-            <label class="field">Hash（MiB）
-              <input v-model.number="hashMb" type="number" inputmode="numeric" min="1" step="1" :disabled="busy || analyzing" />
-            </label>
-          </div>
-          <template v-if="nativeEngine">
-            <label class="field">电脑如何决定落子
-              <select v-model="nativePlayLimit" :disabled="busy">
-                <option value="manual">持续搜索，手动令电脑落子</option>
-                <option value="timed">按设定时长落子</option>
-              </select>
-            </label>
-            <label v-if="nativePlayLimit === 'timed'" class="field">每步用时（秒）
-              <input v-model.number="nativePlaySeconds" type="number" min="0.1" step="0.1" :disabled="busy"/>
-            </label>
-          </template>
-        </details>
         <div v-if="canRetry || nativeEngine && busy" class="actions">
           <button v-if="canRetry" class="text-btn" type="button" :disabled="previewStep !== null" @click="playEngine">重试 AI 落子</button>
           <button v-if="nativeEngine && busy" class="text-btn" type="button"
@@ -128,26 +101,15 @@
             </div>
           </div>
         </div>
-        <section class="analysis-panel" aria-label="Stockfish 局面分析">
+        <section class="analysis-panel" aria-label="局面分析">
           <div class="analysis-head">
-            <h2>局面分析 <small>{{ usingNativeAnalysis ? STOCKFISH_NATIVE_NAME : 'Stockfish 19 Lite' }}</small></h2>
+            <h2>局面分析</h2>
             <button v-if="analyzing" class="text-btn" type="button" :disabled="finishPending" @click="stopAnalysis">停止分析</button>
             <button v-else class="text-btn" type="button" :disabled="busy || over || !!pendingPromotion || previewStep !== null || (usingNativeAnalysis && !executable)"
               @click="analyzePosition">分析当前局面</button>
           </div>
-          <div v-if="desktop" class="native-settings">
-            <label class="field">分析引擎
-              <select v-model="analysisEngine" :disabled="busy || analyzing" @change="clearAnalysis">
-                <option value="native">桌面 Stockfish 19 完整版</option>
-                <option value="web">浏览器 Stockfish 19 Lite</option>
-              </select>
-            </label>
-            <label v-if="usingNativeAnalysis" class="field">候选线路数
-              <input v-model.number="analysisMultiPv" type="number" min="1" max="12" step="1" :disabled="analyzing" />
-            </label>
-          </div>
           <div aria-live="polite">
-            <p v-if="analyzing && usingNativeAnalysis" class="hint">持续分析，直至你按停止。</p>
+            <p v-if="analyzing && usingNativeAnalysis" class="hint">正在分析，可随时停止。</p>
             <p v-else-if="analyzing" class="hint">正在计算候选走法；首次加载可能较慢。</p>
             <p v-if="analysisError" class="error">{{ analysisError }}</p>
             <template v-if="analysisRows.length && previewStep === null">
@@ -160,12 +122,17 @@
               </ol>
             </template>
           </div>
-          <a class="hint analysis-source" :href="usingNativeAnalysis ? STOCKFISH_NATIVE_RELEASE : stockfishNotice" target="_blank" rel="noopener noreferrer">引擎许可证与对应源代码</a>
         </section>
         <div v-if="history.length" class="moves">
           <h2>棋谱 <small>{{ history.length }} 步</small></h2>
           <ol>
-            <li v-for="(pair, index) in turns" :key="index"><span>{{ index + 1 }}.</span><strong>{{ pair[0] }}</strong><strong>{{ pair[1] }}</strong></li>
+            <li v-for="(pair, index) in turns" :key="index">
+              <span>{{ index + 1 }}.</span>
+              <button v-for="(move, side) in pair" :key="side" type="button"
+                :aria-label="`回看第 ${index * 2 + side + 1} 步：${move}`"
+                :aria-current="previewStep === index * 2 + side + 1 ? 'step' : undefined"
+                @click="previewAt(index * 2 + side + 1)">{{ move }}</button>
+            </li>
           </ol>
         </div>
       </aside>
@@ -192,15 +159,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import { Chess, type Move, type Square } from 'chess.js';
 import { applyUci, chessOutcome, drawClaimOptions, exportPgn, type DrawClaim, type DrawReason, PIECE_LABELS, promotionChoices, type Promotion, uciHistory, undoDecision } from '../core/westernChess/game';
 import { sound } from '../core/sound';
-import { analysisSan, formatAnalysisScore, parseUciAnalysis, searchStockfish, STOCKFISH_WEB_FILES, type AnalysisLine, type StockfishResult } from '../core/westernChess/stockfishWeb';
+import { analysisSan, formatAnalysisScore, parseUciAnalysis, searchStockfish, type AnalysisLine, type StockfishResult } from '../core/westernChess/stockfishWeb';
 import { cancelNativeStockfish, finishNativeStockfish, newStockfishLineBatch, newStockfishRequestId, searchNativeStockfish,
-  STOCKFISH_NATIVE_NAME, STOCKFISH_NATIVE_RELEASE, type NativeSearchOptions } from '../core/westernChess/stockfishNative';
+  type NativeSearchOptions } from '../core/westernChess/stockfishNative';
 import PositionTrend from '../components/chess/PositionTrend.vue';
 import PieceIcon from '../components/westernChess/PieceIcon.vue';
+import { requestEngineSettings, useWesternEngineSettings } from '../stores/gameEnginePreferences';
+import { rankedWesternHints, type WesternHint } from '../core/westernChess/rankedHints';
 
 const desktop = isTauri();
 const game = shallowRef(new Chess());
@@ -224,33 +192,21 @@ watch(pendingPromotion, (pending, previous) => {
   }
 }, { flush: 'post' });
 const flipped = ref(false);
-const mode = ref<'local' | 'web' | 'engine'>('local');
-const SK = 'xiangqistudio.stockfish.path';
-const executable = ref('');
-try { executable.value = localStorage.getItem(SK) ?? ''; } catch {}
-watch(executable, value => { try { localStorage.setItem(SK, value); } catch {} });
-const skill = ref(8); // Browser Lite only.
-const threads = ref<number | ''>(Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 2)));
-const hashMb = ref<number | ''>(256);
-const nativePlayLimit = ref<'manual' | 'timed'>('timed');
-const nativePlaySeconds = ref<number | ''>(10);
+const mode = ref<'local' | 'computer'>('local');
+const { executable, skill, threads, hashMb, nativePlayLimit, nativePlaySeconds,
+  analysisEngine, analysisMultiPv, trendSource } = useWesternEngineSettings(desktop);
 const nativePlayingDepth = ref(0);
 type TrendSource = 'native' | 'web';
 type Snapshot = { step:number; fen:string; side:'w' | 'b' };
 type TrendSample = Snapshot & { line:AnalysisLine };
-const analysisEngine = ref<TrendSource>(desktop ? 'native' : 'web');
-const trendSource = ref<TrendSource>(analysisEngine.value);
 const previewStep = ref<number | null>(null);
 const trendSamples = shallowRef<Record<TrendSource, ReadonlyMap<number, TrendSample>>>({ native:new Map(), web:new Map() });
-watch(analysisEngine, source => { trendSource.value = source; });
-const analysisMultiPv = ref<number | ''>(3);
 const usingNativeAnalysis = computed(() => desktop && analysisEngine.value === 'native');
 const finishPending = ref(false);
 const busy = ref(false);
 const analyzing = ref(false);
 const analysisError = ref('');
 const analysis = shallowRef<{ result: StockfishResult; fen: string; side: 'w' | 'b' } | null>(null);
-const stockfishNotice = new URL(`${import.meta.env.BASE_URL}${STOCKFISH_WEB_FILES.notices}`, window.location.href).href;
 let analysisAbort: AbortController | null = null;
 let webBotAbort: AbortController | null = null;
 let pendingAnalysisRequest: number | null = null;
@@ -307,9 +263,8 @@ const drawOptions = computed(() => !over.value && !busy.value && !pendingPromoti
   (!enabledEngine.value || turn.value === 'w') ? drawClaimOptions(game.value, fullHistory.value) : { now: null, intended: [] });
 const canClaimDraw = computed(() => Boolean(drawOptions.value.now || drawOptions.value.intended.length));
 const turns = computed(() => Array.from({ length: Math.ceil(history.value.length / 2) }, (_, i) => history.value.slice(i*2, i*2+2)));
-const nativeEngine = computed(() => mode.value === 'engine' && desktop);
-const enabledEngine = computed(() => mode.value === 'web' || nativeEngine.value);
-const showNativeSettings = computed(() => desktop && (nativeEngine.value || usingNativeAnalysis.value));
+const enabledEngine = computed(() => mode.value === 'computer');
+const nativeEngine = computed(() => enabledEngine.value && usingNativeAnalysis.value);
 const canRetry = computed(() => enabledEngine.value && turn.value === 'b' && !busy.value && !over.value );
 const boardLocked = computed(() => previewStep.value !== null || busy.value || over.value || !!pendingPromotion.value ||
   (enabledEngine.value && (turn.value === 'b' || (nativeEngine.value && !executable.value))));
@@ -332,8 +287,8 @@ const status = computed(() => {
   const end = outcome.value;
   if (end && 'winner' in end) return `${end.winner === 'w' ? '白方' : '黑方'}将杀获胜`;
   if (end && 'draw' in end) return `和棋 · ${drawLabels[end.draw]}`;
-  if (busy.value) return 'Stockfish 正在思考…';
-  if (nativeEngine.value && !executable.value) return '请先配置官方 Stockfish 19 可执行文件';
+  if (busy.value) return 'AI 正在思考…';
+  if (nativeEngine.value && !executable.value) return '请先在设置中配置 AI 引擎';
   return `${turn.value === 'w' ? '白方' : '黑方'}走棋${inCheck.value ? ' · 将军' : ''}`;
 });
 
@@ -367,6 +322,7 @@ function pruneTrend() {
 }
 
 function invalidate() {
+  stopHints();
   cancelLive();
   epoch++;
   const id = pendingRequest;
@@ -381,6 +337,7 @@ function invalidate() {
 onBeforeUnmount(invalidate);
 
 function refresh(move?: Move) {
+  stopHints();
   clearAnalysis();
   selected.value = null;
   pendingPromotion.value = null;
@@ -397,8 +354,7 @@ function resetGame() {
   previewStep.value = null;
   liveAttempted.clear();
   trendSamples.value = { native:new Map(), web:new Map() };
-  trendSource.value = mode.value === 'engine' ? 'native' : mode.value === 'web' ? 'web' : analysisEngine.value;
-  claimedDraw.value = null;
+    claimedDraw.value = null;
   game.value.reset();
   error.value = '';
   refresh();
@@ -511,6 +467,7 @@ function stopAnalysis() {
 }
 async function analyzePosition() {
   if (previewStep.value !== null || busy.value || over.value || pendingPromotion.value || analyzing.value || (usingNativeAnalysis.value && !executable.value)) return;
+  stopHints();
   clearAnalysis();
   cancelLive();
   const controller = new AbortController();
@@ -518,7 +475,6 @@ async function analyzePosition() {
   analyzing.value = true;
   const at = snapshot(), { fen, side } = at, moves = uciHistory(game.value);
   const native = usingNativeAnalysis.value;
-  trendSource.value = native ? 'native' : 'web';
   try {
     if (native) {
       const requested = positiveInt(analysisMultiPv.value, '候选线路数', 12) ?? 3;
@@ -576,6 +532,7 @@ function finishEngineMove() {
 }
 async function playEngine() {
   if (!canRetry.value) return;
+  stopHints();
   cancelLive();
   clearAnalysis();
   const rev = ++epoch;
@@ -618,6 +575,108 @@ async function playEngine() {
     }
   }
 }
+const hintsOn = ref(false);
+const hintBusy = ref(false);
+const hints = shallowRef<{ key: string; picks: WesternHint[] } | null>(null);
+const hintError = ref('');
+let hintAbort: AbortController | null = null;
+let hintRequestId: number | null = null;
+let hintTimer: ReturnType<typeof setTimeout> | undefined;
+const hintPosition = computed(() => {
+  const step = previewStep.value ?? fullHistory.value.length;
+  const fen = fenAtStep(step);
+  if (!fen) return null;
+  const moves = fullHistory.value.slice(0, step).map(move => move.lan);
+  return { step, fen, moves, key: JSON.stringify([analysisEngine.value, executable.value, threads.value, hashMb.value, moves, fen]) };
+});
+const visibleHints = computed(() => hintsOn.value && hints.value?.key === hintPosition.value?.key ? hints.value?.picks ?? [] : []);
+const hintBadges = computed(() => {
+  const groups = new Map<Square, WesternHint[]>();
+  for (const pick of visibleHints.value) groups.set(pick.to, [...(groups.get(pick.to) ?? []), pick]);
+  return groups;
+});
+const hintStatus = computed(() => {
+  if (usingNativeAnalysis.value && !executable.value) return '先在设置中配置引擎';
+  if (previewStep.value === null && over.value) return '本局已结束，可回看前面的走法';
+  if (hintError.value) return hintError.value;
+  if (visibleHints.value.length) return '';
+  if (busy.value) return '等待电脑走棋';
+  if (analyzing.value) return '等待局面分析完成';
+  if (pendingPromotion.value) return '请先选择升变棋子';
+  return '正在找推荐走法…';
+});
+function hintDescription(square: Square) {
+  return hintBadges.value.get(square)?.map(pick => `AI 第 ${pick.rank} 选：${pick.san}（${pick.from} 到 ${pick.to}）`).join('；') ?? '';
+}
+function squareAria(id: Square, label: string) {
+  const description = hintDescription(id);
+  return description ? `${label}，${description}` : label;
+}
+function stopHints() {
+  clearTimeout(hintTimer);
+  hintAbort?.abort();
+  hintAbort = null;
+  if (hintRequestId !== null) void cancelNativeStockfish(hintRequestId).catch(() => {});
+  hintRequestId = null;
+  hints.value = null;
+  hintBusy.value = false;
+  hintError.value = '';
+}
+async function searchHints() {
+  const at = hintPosition.value;
+  if (!at || !hintsOn.value || busy.value || analyzing.value || pendingPromotion.value ||
+      (previewStep.value === null && over.value) || (usingNativeAnalysis.value && !executable.value)) return;
+  const count = Math.min(3, new Chess(at.fen).moves().length);
+  if (!count) { hintError.value = '这个局面没有合法走法'; return; }
+  cancelLive();
+  const controller = new AbortController();
+  hintAbort = controller;
+  hintBusy.value = true;
+  const native = usingNativeAnalysis.value;
+  const valid = () => hintAbort === controller && !controller.signal.aborted && hintsOn.value && hintPosition.value?.key === at.key;
+  try {
+    let lines: AnalysisLine[];
+    if (native) {
+      const batch = newStockfishLineBatch(count);
+      const id = newStockfishRequestId();
+      hintRequestId = id;
+      await searchNativeStockfish(executable.value, at.moves, nativeOptions(count, 1100), id, line => {
+        if (valid()) batch.append(line);
+      });
+      lines = batch.lines();
+    } else {
+      const result = await searchStockfish({ moves: at.moves, ms: 950, variationCount: count, skill: 20, signal: controller.signal });
+      lines = result.lines;
+    }
+    if (!valid()) return;
+    const picks = rankedWesternHints(at.fen, lines);
+    if (!picks.length) { hintError.value = '本次没有可用的推荐，关闭提示后重试'; return; }
+    hints.value = { key: at.key, picks };
+    recordTrend(native ? 'native' : 'web', { step: at.step, fen: at.fen, side: new Chess(at.fen).turn() }, lines.find(line => line.rank === 1));
+  } catch (error) {
+    if (valid()) hintError.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (hintAbort === controller) {
+      hintAbort = null;
+      hintRequestId = null;
+      hintBusy.value = false;
+    }
+  }
+}
+function scheduleHints() {
+  stopHints();
+  if (!hintsOn.value) return;
+  hintTimer = setTimeout(() => void searchHints(), 70);
+}
+watch([hintsOn, hintPosition, busy, analyzing, over, pendingPromotion], scheduleHints, { flush: 'post' });
+watch([analysisEngine, executable, threads, hashMb, nativePlayLimit, nativePlaySeconds, skill], () => {
+  // A Settings edit during a computer turn must not let the previous engine play.
+  if (enabledEngine.value && turn.value === 'b' && !over.value) {
+    invalidate();
+    if (canRetry.value && (!nativeEngine.value || executable.value)) void playEngine();
+  } else clearAnalysis();
+}, { flush: 'post' });
+
 // The graph uses short searches on the selected engine; manual analysis still
 // runs with its original search settings. At most one graph search is active.
 const livePending=ref(false);
@@ -634,7 +693,7 @@ function cancelLive(){
 function scheduleLive(){
   clearTimeout(liveTimer);
   const source=trendSource.value;
-  if(busy.value||analyzing.value||(source==='native'&&(!desktop||!executable.value))){
+  if(busy.value||analyzing.value||hintBusy.value||(source==='native'&&(!desktop||!executable.value))){
     cancelLive();return;
   }
   if(liveRequest && liveFen!==game.value.fen())cancelLive();
@@ -644,7 +703,7 @@ function scheduleLive(){
 async function analyzeNextStep(){
   const source=trendSource.value;
   const total=history.value.length;
-  if(busy.value||analyzing.value||liveRequest||(source==='native'&&(!desktop||!executable.value)))return;
+  if(busy.value||analyzing.value||hintBusy.value||liveRequest||(source==='native'&&(!desktop||!executable.value)))return;
   const moves=uciHistory(game.value);
   let target:Snapshot|undefined, key='';
   for(let step=total;step>=0;step--){
@@ -688,12 +747,8 @@ watch([trendSource,executable,threads,hashMb],()=>{
   trendSamples.value={...trendSamples.value,native:new Map()};
   scheduleLive();
 }, {flush:'post'});
-watch([game,busy,analyzing,over],scheduleLive,{immediate:true,flush:'post'});
+watch([game,busy,analyzing,over,hintBusy],scheduleLive,{immediate:true,flush:'post'});
 
-async function openStockfishReleases() {
-  try { await openUrl(STOCKFISH_NATIVE_RELEASE); }
-  catch { error.value = `无法打开浏览器。请手动访问 ${STOCKFISH_NATIVE_RELEASE}`; }
-}
 function downloadPgn() {
   const url = URL.createObjectURL(new Blob([exportPgn(game.value, claimedDraw.value)], { type: 'application/x-chess-pgn' }));
   const link = document.createElement('a');
@@ -709,9 +764,24 @@ function downloadPgn() {
 <style scoped>
 .western-view { overflow: auto; flex: 1; padding: clamp(20px,5vh,44px) clamp(14px, 5vw, 84px) 34px; color-scheme: light; min-width: 0; color: var(--paper-ink); }
 .western-header { padding-bottom: 4px; }
+.board-hints { display: flex; align-items: center; gap: 10px; min-height: 37px; margin-bottom: 9px; }
+.hint-status { color: var(--paper-muted); font: 12px var(--ui-font); }
+.ai-hint-toggle { white-space: nowrap; }
+.ai-hint-toggle[aria-pressed=true] { background: #174d3e; color: #fffaf0; border-color: #174d3e; }
+.hint-badge { position: absolute; z-index: 3; inset: 3px 3px auto auto; min-width: 17px; min-height: 17px;
+  box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; padding-inline: 2px;
+  background: #fffaea; color: #154437; border: 1px solid #236655; pointer-events: none;
+  box-shadow: 0 1px 3px #1e2d2770; font: 740 clamp(9px, 1.1vw, 12px)/1 var(--ui-font); }
+.hint-badge.first { background: #17624d; color: #fffaf0; border-color: #fffaf0; }
+.hint-picks { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 9px 0 0; padding: 0; }
+.hint-picks li { display: flex; gap: 5px; align-items: center; border: 1px solid var(--paper-line);
+  background: var(--paper-surface); color: var(--paper-ink); border-radius: 6px; padding: 4px 7px; font-size: 12px; }
+.hint-picks strong { color: #17624d; }
+.hint-setup { margin-top: 8px; }
+.moves li button { padding: 2px 6px; border: 0; border-radius: 4px; color: var(--paper-ink); background: transparent; cursor: pointer; text-align: left; font-weight: 650; }
+.moves li button:hover,.moves li button[aria-current=step] { background: var(--paper-line); }
+
 .chess-trend { min-width: 0; }
-.trend-heading { display: flex; justify-content: flex-end; margin: 0 0 6px; color: var(--paper-muted); font-size: 12px; }
-.trend-heading select { padding: 3px 5px; }
 .trend-preview-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; padding: 7px 0; color: var(--paper-muted); }
 .mate-samples { display: flex; gap: 5px; list-style: none; margin: 7px 0 0; padding: 0 0 3px; overflow-x: auto; }
 .mate-samples button { white-space: nowrap; font-size: 12px; }
@@ -735,11 +805,6 @@ h1 { margin: 0; font: var(--section-title); letter-spacing: -.025em; }
 .turn-dot.w { background: #fff8e4; }
 .field { display: grid; gap: 5px; color: var(--paper-muted); font-size: 13px; }
 input:not([type=range]),select { border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper-surface); color: var(--paper-ink); padding: 8px; min-width: 0; }
-input[type=range] { accent-color: var(--paper-accent); }
-.engine-details { display: grid; padding: 10px; border: 1px solid var(--paper-line); border-radius: 8px; }
-.engine-details > * + * { margin-top: 8px; }
-.native-settings { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 8px; margin-top: 8px; min-width: 0; }
-summary { cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .actions button,.text-btn { padding: 6px 11px; border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper-surface); color: var(--paper-ink); cursor: pointer; }
 .actions button:nth-child(3) { background: var(--paper-accent); color: #fff; border-color: var(--paper-accent); }
@@ -759,7 +824,6 @@ summary { cursor: pointer; }
 .analysis-lines { margin: 6px 0; padding: 0; list-style: none; }
 .analysis-lines li { padding: 5px 8px; background: var(--paper-wash); margin: 3px 0; border-radius: 4px; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .analysis-lines span { font: 13px ui-monospace, monospace; }
-.analysis-source { display: block; margin-top: 7px; }
 .draw-claim .field { margin-top: 8px; }
 .promotion-dialog {
   color: var(--paper-ink); background: var(--paper, #f5eee0);

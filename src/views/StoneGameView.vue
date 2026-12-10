@@ -15,9 +15,9 @@
             <button v-for="p in points" :key="p.index" type="button" class="point"
               :class="{empty:!p.color, winning: winning.has(p.index), latest:visibleState.lastMove?.x===p.x && visibleState.lastMove?.y===p.y}"
               :data-point="`${p.x},${p.y}`" :tabindex="focusIndex===p.index ? 0 : -1"
-              :aria-label="`${labelPoint(p.x,p.y)} ${p.color ? p.color===1 ? '黑子' : '白子' : '空点'}${visibleDead.has(p.index) ? '，死子' : ''}`"
+              :aria-label="`${labelPoint(p.x,p.y)} ${p.color ? p.color===1 ? '黑子' : '白子' : '空点'}${visibleDead.has(p.index) ? '，死子' : ''}${candidateRank.has(p.index) ? '，AI '+candidateRank.get(p.index)+' 选' : ''}`"
               :aria-disabled="!canPress(p.color)" @focus="focusIndex=p.index" @click="onPoint(p.x,p.y)">
-              <span v-if="candidateRank.has(p.index) && !p.color" class="candidate" aria-hidden="true">{{ candidateRank.get(p.index) }}</span>
+              <span v-if="candidateRank.has(p.index) && !p.color" class="candidate" :class="{first: candidateRank.get(p.index)===1}" aria-hidden="true">{{ candidateRank.get(p.index) }}</span>
               <span v-if="p.color" class="stone" :class="[p.color===1 ? 'black' : 'white', {dead: visibleDead.has(p.index)}]"></span>
             </button>
           </div>
@@ -26,7 +26,8 @@
           <button type="button" :disabled="reviewing || !records.length" @click="undo">悔棋</button>
           <button v-if="isGo" type="button" :disabled="!canPlay" @click="playPass">停一手</button>
           <button class="new-game" type="button" :disabled="reviewing" @click="startOver">新局</button>
-          <button type="button" :disabled="!analysisBusy && (busy || visibleState.winner !== null)" @click="analysisBusy ? clearAnalysis() : analyze()">{{ analysisBusy ? '停止分析' : '分析局面' }}</button>
+          <button class="hint-toggle" type="button" :aria-pressed="hintsOn" :disabled="!hintsOn && visibleState.winner !== null" @click="hintsOn=!hintsOn">AI 提示</button>
+          <button v-if="mode==='bot' && state.turn===2 && !busy && !reviewing && state.winner===null" type="button" @click="requestBot">让电脑走棋</button>
         </div>
       </div>
 
@@ -60,38 +61,17 @@
           <label>对局模式<select aria-label="对局模式" v-model="mode" :disabled="reviewing" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
           <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" :disabled="reviewing" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
         </div>
-        <details class="engine-controls" open>
-          <summary>引擎</summary>
-          <label>分析及人机来源<select v-model="engine" aria-label="引擎来源" @change="changeEngine">
-            <option value="builtIn">{{ isGo ? '内置围棋（启发式）' : '内置五子棋' }}</option>
-            <option v-if="desktop && !isGo" value="rapfi">Rapfi（本地程序）</option>
-            <option v-if="desktop && isGo" value="katago">KataGo（本地程序）</option>
-            <option v-if="webRapfiReady" value="wasmRapfi">Rapfi（浏览器）</option>
-          </select></label>
-          <details v-if="!desktop && !isGo && !webRapfiReady" class="external">
-            <summary>自托管 Rapfi</summary>
-            <button type="button" :disabled="checkingRapfi" @click="checkRapfi">{{ checkingRapfi ? '正在检查' : '检查本站是否安装 Rapfi' }}</button>
-          </details>
-          <template v-if="engine==='rapfi' || engine==='katago'">
-            <label>{{ engine==='katago' ? 'KataGo' : 'Rapfi' }} 程序路径<input v-model.trim="files.executable" type="text" spellcheck="false" autocomplete="off"/></label>
-            <template v-if="engine==='katago'">
-              <label>模型文件路径<input v-model.trim="files.model" type="text" spellcheck="false" autocomplete="off"/></label>
-              <label>分析配置路径<input v-model.trim="files.config" type="text" spellcheck="false" autocomplete="off"/></label>
-              <label>搜索时间上限（秒）<input v-model.number="nativeSearch.goSeconds" type="number" min="1" max="300" step="1"/></label>
-              <label>最大访问数<input v-model.number="nativeSearch.goVisits" type="number" min="2" max="1000000" step="1"/></label>
-            </template>
-            <label v-else>每手思考时间（秒）<input v-model.number="nativeSearch.rapfiSeconds" type="number" min="1" max="180" step="1"/></label>
-            <button type="button" @click="openEngineRelease">获取官方{{ engine==='katago' ? ' KataGo' : ' Rapfi' }} ↗</button>
-            <button v-if="mode==='bot' && state.turn===2 && !busy && !reviewing" type="button" @click="requestBot">让电脑走棋</button>
-          </template>
-        </details>
-        <section v-if="analysisBusy || analysisRows.length || analysisMessage" class="analysis-results" aria-label="分析结果" aria-live="polite">
-          <h2>{{ engineNames[engine] }}</h2>
-          <p v-if="analysisBusy">正在分析当前局面…</p>
+        <section v-if="hintsOn && (analysisBusy || analysisRows.length || analysisMessage || !hintReady)" class="analysis-results" aria-label="分析结果" aria-live="polite">
+          <h2>推荐落点</h2>
+          <div v-if="!hintReady" class="hint-setup">
+            <p>配置好引擎后，就能查看 AI 推荐。</p>
+            <button type="button" @click="requestEngineSettings(props.kind)">打开引擎设置</button>
+          </div>
+          <p v-else-if="analysisBusy">正在分析当前局面…</p>
           <p v-else-if="analysisMessage">{{ analysisMessage }}</p>
           <ol v-if="analysisRows.length">
             <li v-for="(r,i) in analysisRows" :key="i">
-              <span class="analysis-rank">{{ i+1 }}</span><strong>{{ r.x===null || r.y===null ? '停一手' : labelPoint(r.x,r.y) }}</strong>
+              <span class="analysis-rank">{{ i+1 }} 选</span><strong>{{ r.x===null || r.y===null ? '停一手' : labelPoint(r.x,r.y) }}</strong>
               <span v-if="engine==='katago' && r.winrate!==undefined">行棋方胜率 {{ (r.winrate*100).toFixed(1) }}% · {{ r.visits }} 次访问<span v-if="r.scoreLead!==undefined"> · 预计领先 {{ r.scoreLead.toFixed(1) }} 目</span></span>
               <div v-else-if="engine==='rapfi'">
                 <span v-if="r.depth!==undefined">深度 {{ r.depth }}</span>
@@ -118,7 +98,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import { newGo, playGo, passGo, scoreGo, groupAt } from '../core/go';
 import { newGomoku, playGomoku } from '../core/gomoku';
 import { sound } from '../core/sound';
@@ -126,7 +105,8 @@ import PositionTrend from '../components/chess/PositionTrend.vue';
 import type { TrendPoint } from '../core/positionTrend';
 import { blackWinratePercent, stoneBoardMargin } from '../core/stoneTrend';
 import type { StoneCandidate, StoneSession } from '../core/stoneBot.worker';
-import { engineNames, runStoneAnalysisReport, runStoneMove, nativeStoneDefaults, normalizeNativeStoneSearch, type EngineFiles, type StoneEngine } from '../core/stoneEngine';
+import { runStoneAnalysisReport, runStoneMove, type StoneEngine } from '../core/stoneEngine';
+import { requestEngineSettings, useStoneEngineSettings } from '../stores/gameEnginePreferences';
 
 const props=defineProps<{kind:'go'|'gomoku'}>();
 const isGo=computed(()=>props.kind==='go');
@@ -153,39 +133,8 @@ const notice=ref('');
 const busy=ref(false);
 const recordList=ref<HTMLOListElement>();
 const desktop=isTauri();
-const fileKey='xiangqistudio.engine-files.'+props.kind;
-const choiceKey=fileKey+'.source-v2';
-const searchKey=fileKey+'.search-v2';
-const primaryNative:StoneEngine=props.kind==='go'?'katago':'rapfi';
-const engine=ref<StoneEngine>(desktop?primaryNative:'builtIn');
-const nativeSearch=ref({...nativeStoneDefaults});
-if(desktop){
-  try{
-    const savedChoice=localStorage.getItem(choiceKey);
-    if(savedChoice==='builtIn'||savedChoice===primaryNative)engine.value=savedChoice;
-    const savedSearch=JSON.parse(localStorage.getItem(searchKey)||'null');
-    if(savedSearch && typeof savedSearch==='object')nativeSearch.value=normalizeNativeStoneSearch(savedSearch);
-  }catch{}
-}
-const nativeReleases={katago:'https://github.com/lightvector/KataGo/releases',rapfi:'https://github.com/dotb1ue/rapfi/releases/tag/250615'} as const;
-async function openEngineRelease(){
-  const current=engine.value;
-  if(current!=='katago'&&current!=='rapfi')return;
-  try{await openUrl(nativeReleases[current]);}
-  catch{notice.value='打不开官方发布页：'+nativeReleases[current];}
-}
-function initialFiles():EngineFiles{
-  const empty={executable:'',model:'',config:''};
-  try{
-    const data=JSON.parse(localStorage.getItem(fileKey)||'null');
-    if(data && typeof data==='object') for(const key of Object.keys(empty) as (keyof EngineFiles)[]){
-      if(typeof data[key]==='string')empty[key]=data[key];
-    }
-  }catch{}
-  return empty;
-}
-const files=ref<EngineFiles>(initialFiles());
-const webRapfiReady=ref(false),checkingRapfi=ref(false);
+const {engine,files,nativeSearch}=useStoneEngineSettings(props.kind,desktop);
+const hintsOn=ref(false);
 const analysisBusy=ref(false),analysisMessage=ref(''),analysisRows=shallowRef<StoneCandidate[]>([]);
 const nativeTrendAvailable=computed(()=>engine.value==='katago'||engine.value==='rapfi');
 const trendMode=ref<'engine'|'board'>(nativeTrendAvailable.value?'engine':'board');
@@ -205,36 +154,17 @@ const trendSpan=computed(()=>trendPoints.value.reduce((n,p)=>Math.max(n,Math.abs
 const trendMin=computed(()=>engineTrend.value?0:-trendSpan.value);
 const trendMax=computed(()=>engineTrend.value?100:trendSpan.value);
 const candidateRank=computed(()=>new Map(analysisRows.value.flatMap((r,i)=>{
-  return i<3&&r.x!==null&&r.y!==null? [[r.y*size.value+r.x,i+1] as const]:[];
+  return r.x!==null&&r.y!==null? [[r.y*size.value+r.x,i+1] as const]:[];
 })));
 let mover:AbortController|null=null, analysis:AbortController|null=null, active=true;
-watch(files, value=>{try{localStorage.setItem(fileKey,JSON.stringify(value));}catch{} clearAnalysis();samples.value=new Map();}, {deep:true,flush:'sync'});
-watch(session,()=>{if(!reviewing.value)clearAnalysis();},{flush:'sync'});
-watch(engine, value=>{
-  if(desktop)try{localStorage.setItem(choiceKey,value);}catch{}
-  clearAnalysis();
-  samples.value=new Map();
-  trendMode.value=nativeTrendAvailable.value?'engine':'board';
-},{flush:'sync'});
-watch(nativeSearch,value=>{
-  if(desktop)try{localStorage.setItem(searchKey,JSON.stringify(normalizeNativeStoneSearch(value)));}catch{}
-  clearAnalysis();
-},{deep:true});
-async function checkRapfi(){
-  checkingRapfi.value=true;
-  try{
-    const {canUseRapfi}=await import('../core/gomokuRapfi');
-    webRapfiReady.value=await canUseRapfi();
-    notice.value=webRapfiReady.value?'本站已安装 Rapfi，可在引擎来源切换。':'本站没有部署 Rapfi 文件，仍可用内置引擎。';
-  }catch{notice.value='无法检查 Rapfi，仍可用内置引擎。';}
-  finally{checkingRapfi.value=false;}
-}
+let hintTimer:ReturnType<typeof setTimeout>|undefined;
 function clearAnalysis(){
-  analysis?.abort();analysis=null;analysisBusy.value=false;analysisRows.value=[];analysisMessage.value='';
+  clearTimeout(hintTimer);analysis?.abort();analysis=null;analysisBusy.value=false;analysisRows.value=[];analysisMessage.value='';
 }
 const livePending=ref(false);
 const liveReady=computed(()=>nativeTrendAvailable.value&&!!files.value.executable.trim()&&
   (engine.value!=='katago'||!!(files.value.model.trim()&&files.value.config.trim())));
+const hintReady=computed(()=>!nativeTrendAvailable.value||liveReady.value);
 let liveRequest:AbortController|null=null, liveTimer:ReturnType<typeof setTimeout>|undefined;
 const liveAttempted=new WeakSet<StoneSession>();
 function cancelLive(){
@@ -284,23 +214,51 @@ async function analyzeNextStep(){
   }
 }
 watch([session,engineTrend,liveReady,busy,analysisBusy],scheduleLive,{immediate:true,flush:'post'});
-watch([engine,files],()=>{cancelLive();liveAttemptedReset();scheduleLive();},{deep:true,flush:'post'});
 function liveAttemptedReset(){for(const row of history.value)liveAttempted.delete(row.session);liveAttempted.delete(session.value);}
-async function analyze(){
-  cancelLive();
+function scheduleHints(){
   clearAnalysis();
+  if(!active||!hintsOn.value||!hintReady.value||visibleState.value.winner!==null||(!reviewing.value&&busy.value))return;
+  cancelLive();
+  analysisBusy.value=true;
+  hintTimer=setTimeout(()=>void analyze(),90);
+}
+function rankedCandidates(position:StoneSession,candidates:StoneCandidate[]){
+  const seen=new Set<string>();
+  return candidates.filter(p=>{
+    let key:string;
+    if(p.x===null&&p.y===null&&position.kind==='go'){
+      key='pass';
+    }else if(p.x!==null&&p.y!==null&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&position.game.grid[p.y]?.[p.x]===0){
+      if(position.kind==='go'&&!playGo(position.game,p.x,p.y))return false;
+      key=p.x+','+p.y;
+    }else{return false;}
+    if(seen.has(key))return false;
+    seen.add(key);return true;
+  }).slice(0,3);
+}
+async function analyze(){
   const position=visibleSession.value, step=viewStep.value, source=engine.value;
-  if(busy.value || position.game.winner!==null)return;
-  const req=new AbortController();analysis=req;analysisBusy.value=true;
+  const req=new AbortController();analysis=req;
   try{
     const report=await runStoneAnalysisReport(position,source,{...files.value},req.signal,nativeSearch.value);
-    if(analysis!==req || req.signal.aborted || visibleSession.value!==position)return;
-    analysisRows.value=report.candidates.filter(p=>p.x===null||p.y===null||position.game.grid[p.y]?.[p.x]===0);
-    if(!analysisRows.value.length)analysisMessage.value='引擎未返回可显示的着法。';
+    if(analysis!==req||req.signal.aborted||!hintsOn.value||!active||visibleSession.value!==position)return;
+    analysisRows.value=rankedCandidates(position,report.candidates);
+    if(!analysisRows.value.length)analysisMessage.value='当前没有可显示的推荐落点。';
     recordStoneSample(position,step,source,report);
-  }catch(e){if(analysis===req&&!req.signal.aborted)analysisMessage.value=String(e).replace(/^Error: /,'');}
-  finally{if(analysis===req){analysis=null;analysisBusy.value=false;}}
+  }catch(e){
+    if(analysis===req&&!req.signal.aborted)analysisMessage.value=String(e).replace(/^Error: /,'');
+  }finally{if(analysis===req){analysis=null;analysisBusy.value=false;}}
 }
+watch([hintsOn,visibleSession,busy,mode],scheduleHints,{flush:'post'});
+watch([engine,files,nativeSearch],()=>{
+  cancelLive();
+  cancelBot();
+  notice.value='';
+  samples.value=new Map();
+  trendMode.value=nativeTrendAvailable.value?'engine':'board';
+  liveAttemptedReset();
+  scheduleHints();scheduleLive();requestBot();
+},{deep:true,flush:'post'});
 function selectStep(step:number){
   if(!Number.isInteger(step)||step<0||step>history.value.length||viewStep.value===step)return;
   clearAnalysis();
@@ -309,7 +267,6 @@ function selectStep(step:number){
 function returnLive(){
   if(reviewStep.value!==null)selectStep(history.value.length);
 }
-function changeEngine(){cancelBot();clearAnalysis();notice.value='';requestBot();}
 const canPlay=computed(()=>!reviewing.value && state.value.winner===null && !busy.value && (mode.value==='local'||state.value.turn===1));
 const score=computed(()=>{
   const s=session.value;
@@ -427,7 +384,7 @@ function navigate(e:KeyboardEvent){
   const n=size.value,x=Math.min(n-1,Math.max(0,focusIndex.value%n+delta[0])),y=Math.min(n-1,Math.max(0,Math.floor(focusIndex.value/n)+delta[1]));
   (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-point="${x},${y}"]`)?.focus();
 }
-onActivated(()=>{active=true;requestBot();scheduleLive();});
+onActivated(()=>{active=true;requestBot();scheduleHints();scheduleLive();});
 onDeactivated(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
 onBeforeUnmount(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
 </script>
@@ -462,16 +419,16 @@ onBeforeUnmount(()=>{active=false;cancelLive();cancelBot();clearAnalysis();});
 .review-banner button{cursor:pointer}
 @media(max-width:670px){.folio{display:flex;flex-direction:column;gap:14px}.board-leaf,.notes{width:100%}.hero h1{font-size:27px}}
 
-.candidate{display:grid;place-items:center;width:68%;aspect-ratio:1;border-radius:50%;background:#365b4b;color:white;font-size:clamp(8px,1.1vw,12px);position:absolute;pointer-events:none;box-shadow:0 0 0 1px #fff4}
+.candidate{display:grid;place-items:center;width:71%;aspect-ratio:1;border-radius:50%;background:#fff8e6;color:#285b48;font-size:clamp(8px,1.2vw,12px);font-weight:750;position:absolute;pointer-events:none;box-shadow:0 0 0 1px #285b48,0 1px 4px #21160944}
+.candidate.first{background:#276950;color:#fff8e6;box-shadow:0 0 0 1.5px #fff4d7,0 0 0 2.5px #276950}
 .point:has(.candidate)::before{display:none}
-.engine-controls,.analysis-results{border-top:1px solid var(--paper-line);padding-top:13px;margin-top:14px;min-width:0}
-.engine-controls summary{font-weight:650;cursor:pointer}
-.engine-controls label{display:grid;gap:3px;font-size:13px;color:var(--paper-muted);margin-top:7px}
-.engine-controls input,.engine-controls button{min-width:0;border:1px solid var(--paper-line);background:var(--paper-surface);color:var(--paper-ink);border-radius:4px;padding:6px 9px;font:inherit}
-.engine-controls button{margin-top:6px;cursor:pointer}.external{margin-top:7px;font-size:13px}
+.hint-toggle[aria-pressed=true]{background:#e8f0e2;color:#285b48;border-color:#729483}
+.hint-setup{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hint-setup button{border:0;padding:2px 0;background:transparent;color:#285b48;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.analysis-results{border-top:1px solid var(--paper-line);padding-top:13px;margin-top:14px;min-width:0}
 .analysis-results h2{font-size:16px;margin:0 0 6px}.analysis-results p{margin:0;font-size:13px}
 .analysis-results ol{list-style:none;padding:0;margin:0}
 .analysis-results li{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--paper-line);padding:5px 0;font-size:13px}
-.analysis-rank{display:grid;place-items:center;width:19px;height:19px;background:var(--paper-accent);color:white;border-radius:50%;font-size:11px;flex:none}
+.analysis-rank{display:grid;place-items:center;min-width:26px;height:20px;background:#28614e;color:white;border-radius:10px;font-size:11px;flex:none}
 .candidate-line{font-size:12px;color:var(--paper-muted);overflow-wrap:anywhere;margin:4px 0 0}
 </style>

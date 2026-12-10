@@ -92,7 +92,10 @@ export const useGameStore = defineStore('game', () => {
   let browserAnalysisTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const moveGuideEnabled = ref(false);
-  const moveGuide = ref<Move | null>(null);
+  const moveGuideCandidates = ref<Move[]>([]);
+  const moveGuide = computed(() => moveGuideCandidates.value[0] ?? null);
+  const moveGuideTarget = ref<string | null>(null);
+  const guideLines = new Map<number, string>();
   const moveGuideStatus = ref('');
   let moveGuideFen: string | null = null;
   let guideSearchId: number | null = null;
@@ -236,48 +239,62 @@ export const useGameStore = defineStore('game', () => {
     return true; // replay
   });
 
-  function finishMoveGuide(uci?: string, error?: string) {
+  function finishMoveGuide(moves: (string | undefined)[] = [], error?: string) {
     clearGuideRequest();
-    if (!moveGuideEnabled.value || moveGuideFen !== currentFen.value || !isUserTurn.value) return;
-    moveGuide.value = error ? null : formatEngineGuide(board.value, uci);
-    moveGuideStatus.value = moveGuide.value
-      ? `${analysisEngineName.value}推荐：${moveGuide.value.notation}`
-      : error || '引擎没有返回当前局面的合法建议。';
+    if (!moveGuideEnabled.value || !moveGuideFen || moveGuideFen !== (moveGuideTarget.value ?? currentFen.value)) return;
+    const position = new XiangqiBoard(moveGuideFen);
+    const candidates = error ? [] : [...new Set(moves)].flatMap(uci => {
+      const move = formatEngineGuide(position, uci);
+      return move ? [move] : [];
+    }).slice(0,3);
+    moveGuideCandidates.value = candidates;
+    moveGuideStatus.value = candidates.length
+      ? `${analysisEngineName.value}推荐：${candidates.map((m,i)=>`${i+1}. ${m.notation}`).join('　')}`
+      : error || '这个局面没有可用的推荐走法。';
     scheduleLiveTrend();
   }
 
-  function cancelMoveGuide() {
+  function abortMoveGuide() {
     if (guideSearchId !== null) {
       clearGuideRequest();
       if (isBrowserAnalysis) {
         releaseBrowserWorker();
         browserAnalysisStatus.value = "";
+      } else if (isTauri()) {
+        void queueNativeCommand(() => invoke('stop_search')).catch(console.warn);
       }
-      else if (isTauri()) void queueNativeCommand(() => invoke('stop_search')).catch(console.warn);
     }
-    moveGuideEnabled.value = false;
-    moveGuide.value = null;
-    moveGuideStatus.value = '';
+    moveGuideCandidates.value = [];
     moveGuideFen = null;
+    guideLines.clear();
   }
 
-  // Include boardVersion so even a reset/undo that returns to the same FEN invalidates advice.
-  watch([boardVersion, gameMode, playerSide, studySubMode], cancelMoveGuide, { flush: 'sync' });
+  function cancelMoveGuide() {
+    moveGuideEnabled.value = false;
+    abortMoveGuide();
+    moveGuideStatus.value = '';
+    moveGuideTarget.value = null;
+  }
 
-  function toggleMoveGuide() {
-    if (moveGuideEnabled.value) {
-      cancelMoveGuide();
-      return;
-    }
-    cancelLiveTrend();
+  function setMoveGuidePosition(fen: string | null) { moveGuideTarget.value = fen; }
+  function toggleMoveGuide(fen: string | null = null) {
+    if (moveGuideEnabled.value) return cancelMoveGuide();
+    moveGuideTarget.value = fen;
     moveGuideEnabled.value = true;
-    moveGuideFen = currentFen.value;
+    beginMoveGuide();
+  }
+
+  function beginMoveGuide() {
+    if (!moveGuideEnabled.value) return;
+    abortMoveGuide();
+    cancelLiveTrend();
+    moveGuideFen = moveGuideTarget.value ?? currentFen.value;
     moveGuideStatus.value = `${analysisEngineName.value}正在计算推荐走法…`;
-    if (!isUserTurn.value) {
+    if (isAiThinking.value || (!moveGuideTarget.value && !isUserTurn.value)) {
       moveGuideStatus.value = isEngineError.value ? '引擎未就绪，暂时无法给出建议。' : '请等待轮到你走棋。';
       return;
     }
-    if (board.value.isGameOver().isOver) {
+    if (new XiangqiBoard(moveGuideFen).isGameOver().isOver) {
       moveGuideStatus.value = '对局已结束，没有可提示的走法。';
       return;
     }
@@ -308,15 +325,20 @@ export const useGameStore = defineStore('game', () => {
     guideTimeout = setTimeout(() => {
       if (guideSearchId !== searchId) return;
       void queueNativeCommand(() => invoke('stop_search')).catch(console.warn);
-      finishMoveGuide(undefined, '引擎提示超时，请重试。');
+      finishMoveGuide([], '引擎提示超时，请重试。');
     }, Math.max(8000, expectedTimeMs + 6000));
     void queueNativeCommand(async () => {
       if (guideSearchId !== searchId) return;
-      await invoke<number>('search_position', { searchId, fen, moves: [], searchType, limitValue, isAiMove: false });
+      await invoke<number>('search_position', { searchId, fen, moves: [], searchType, limitValue, isAiMove: false, multiPvOverride: 3 });
     }).catch(() => {
-      if (guideSearchId === searchId) finishMoveGuide(undefined, '引擎未能计算建议，请重试。');
+      if (guideSearchId === searchId) finishMoveGuide([], '引擎未能计算建议，请重试。');
     });
   }
+
+  // Post-flush coalesces position and turn updates; IDs reject older search replies.
+  watch([boardVersion, gameMode, playerSide, studySubMode, moveGuideTarget, isAiThinking, isEngineReady], () => {
+    if (moveGuideEnabled.value) beginMoveGuide();
+  }, { flush:'post' });
 
   // Stabilized recommended arrow state
   const displayedAiArrow = ref<{ from: Position; to: Position } | null>(null);
@@ -450,7 +472,7 @@ export const useGameStore = defineStore('game', () => {
 
       await listen<string>('engine-status', (e) => {
         if (guideSearchId !== null && (e.payload === 'starting' || e.payload === 'stopped')) {
-          finishMoveGuide(undefined, 'Pikafish 尚未就绪，暂时无法给出建议。');
+          finishMoveGuide([], 'Pikafish 尚未就绪，暂时无法给出建议。');
         }
         if (e.payload === 'starting') {
           isEngineReady.value = false;
@@ -492,6 +514,10 @@ export const useGameStore = defineStore('game', () => {
           const fen=payload.search_id===guideSearchId ? moveGuideFen :
             payload.search_id===currentSearchId.value && trendSearch && trendSearch.id===payload.search_id ? trendSearch.fen : null;
           if(fen)recordTrend(fen,payload.score_cp,payload.score_mate,payload.depth,engineName.value||'Pikafish');
+        }
+        if (guideSearchId !== null && payload.search_id === guideSearchId) {
+          if (rank >= 1 && rank <= 3 && typeof payload.pv?.[0] === 'string') guideLines.set(rank,payload.pv[0]);
+          return;
         }
         if(trendSearch && trendSearch.id===payload.search_id && trendSearch.trendOnly)return;
 
@@ -603,7 +629,7 @@ export const useGameStore = defineStore('game', () => {
         }
 
         if (guideSearchId === search_id) {
-          finishMoveGuide(bestmove);
+          finishMoveGuide([guideLines.get(1) ?? bestmove,guideLines.get(2),guideLines.get(3)]);
           return;
         }
 
@@ -715,13 +741,13 @@ export const useGameStore = defineStore('game', () => {
       isStudyAnalyzing.value = false;
       if(!trendOnly) browserAnalysisStatus.value = message;
       if (playMove) handleAiFailure(message);
-      if (guide) finishMoveGuide(undefined, message);
+      if (guide) finishMoveGuide([], message);
       if (trendOnly) finishLiveTrend();
     };
     try {
       browserAnalysisWorker = new Worker(new URL('../core/chess/localAnalysis.worker.ts', import.meta.url), { type: 'module' });
       browserAnalysisWorker.onmessage = ({ data }: MessageEvent<LocalAnalysisResponse>) => {
-        if (id !== browserAnalysisRequest || data.id !== id || (trendOnly ? !trendFrames.value.includes(fen) : currentFen.value !== fen)) return;
+        if (id !== browserAnalysisRequest || data.id !== id || (guide ? moveGuideFen !== fen : trendOnly ? !trendFrames.value.includes(fen) : currentFen.value !== fen)) return;
         if (data.phase === 'error') {
           fail('浏览器分析未能完成，请重试。');
           return;
@@ -736,7 +762,7 @@ export const useGameStore = defineStore('game', () => {
           if (data.phase === 'done') {
             releaseBrowserWorker();
             browserAnalysisStatus.value = '';
-            finishMoveGuide(data.result.lines[0]?.pv[0]);
+            finishMoveGuide(data.result.lines.map(line => line.pv[0]));
           }
           return;
         }
@@ -761,7 +787,7 @@ export const useGameStore = defineStore('game', () => {
       browserAnalysisWorker.onerror = () => fail('无法启动浏览器分析，请刷新或换用支持 Web Worker 的浏览器。');
       browserAnalysisTimeout = setTimeout(() => fail('浏览器分析超时，可点击重新分析。'), 5000);
       const settings = useEngineSettingsStore();
-      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: trendOnly ? 1 : settings.multiPv } } satisfies LocalAnalysisRequest);
+      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: guide ? 3 : trendOnly ? 1 : settings.multiPv } } satisfies LocalAnalysisRequest);
     } catch {
       fail('当前浏览器不支持本地分析，请刷新或更换浏览器。');
     }
@@ -836,7 +862,7 @@ export const useGameStore = defineStore('game', () => {
     if(!trendOnly)cancelLiveTrend();
     if (guideSearchId !== null) {
       if (!isAiMoveRequest) return;
-      cancelMoveGuide();
+      abortMoveGuide();
     }
     const fen = trendFen??board.value.getFen();
     if (isBrowserAnalysis) {
@@ -983,7 +1009,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   async function stopAnalysis(forceStopAi: boolean = false) {
-    if (guideSearchId !== null) cancelMoveGuide();
+    if (guideSearchId !== null) abortMoveGuide();
     cancelLiveTrend();
     if (isBrowserAnalysis) {
       if (forceStopAi || !isAiThinking.value) cancelBrowserPositionAnalysis('分析已停止。');
@@ -1556,6 +1582,8 @@ export const useGameStore = defineStore('game', () => {
     autoAnalysis,
     moveGuideEnabled,
     moveGuide,
+    moveGuideCandidates,
+    setMoveGuidePosition,
     toggleMoveGuide,
     cancelMoveGuide,
     moveGuideStatus,

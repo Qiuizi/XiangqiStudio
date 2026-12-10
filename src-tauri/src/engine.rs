@@ -858,6 +858,7 @@ pub async fn search_position_internal(
     depth: Option<u32>,
     is_ai_move: bool,
     search_id_opt: Option<u64>,
+    multi_pv_override: Option<u8>,
 ) -> Result<u64, String> {
     // 0. Safety Boundary: Validate FEN before touching engine
     if let Err(err_msg) = validate_fen_for_engine(&fen) {
@@ -897,7 +898,22 @@ pub async fn search_position_internal(
     state.current_search_id = search_id;
     eprintln!("[UCI Search] Starting search: ID={}, is_ai_move={}, type={:?}, limit={:?}, fen='{}'", search_id, is_ai_move, search_type, limit_value, fen);
 
+    // MultiPV for an on-board hint is scoped to this search and never
+    // persisted. Subsequent match or analysis searches restore the setting.
+    let multipv = state.options.iter().find(|option| option.name == "MultiPV").map(|option| {
+        let requested = if is_ai_move { None } else { multi_pv_override.map(|n| i64::from(n.clamp(1, 3))) }
+            .or_else(|| state.current_options_map.get("MultiPV").and_then(|v| v.parse::<i64>().ok()))
+            .unwrap_or(1);
+        let lo = option.min.unwrap_or(1);
+        let hi = option.max.unwrap_or(5).max(lo);
+        requested.clamp(lo, hi)
+    });
     let sin = state.stdin.as_mut().ok_or("引擎未就绪")?;
+    if let Some(count) = multipv {
+        sin.write_all(format!("setoption name MultiPV value {}\n", count).as_bytes())
+            .await
+            .map_err(|e| e.to_string())?;
+    }
 
     let pos_cmd = if moves.is_empty() {
         format!("position fen {}\n", fen)
