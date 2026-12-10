@@ -10,8 +10,8 @@
   <meta property="og:image" content="https://qiuizi.github.io/CEL/images/launch/chess.webp">
   <link rel="canonical" href="https://qiuizi.github.io/CEL/">
   <link rel="icon" type="image/svg+xml" href="./play/xiangqi.svg">
-  <link rel="stylesheet" href="./site.css?v=launch">
-  <script src="./site.js" defer></script>
+  <link rel="stylesheet" href="./site.css?v=boards">
+  <script src="./site.js?v=boards" defer></script>
   <title>CEL · Chess Engine Lab</title>
 </head>
 <body>
@@ -45,10 +45,10 @@
         </div>
       </div>
 
-      <figure class="showcase" aria-label="CEL 网页实际界面">
+      <figure class="showcase" aria-label="CEL 网页棋盘实拍">
         <div class="preview-frame">
           <div class="preview-bar">
-            <span class="preview-status"><span aria-hidden="true"></span>网页试玩实拍</span>
+            <span class="preview-status"><span aria-hidden="true"></span>网页棋盘实拍</span>
             <div class="game-tabs" role="tablist" aria-label="切换棋种预览" hidden>
               <button type="button" id="tab-chess" role="tab" aria-selected="true" aria-controls="app-preview" data-game="chess">国际象棋</button>
               <button type="button" id="tab-xiangqi" role="tab" aria-selected="false" aria-controls="app-preview" tabindex="-1" data-game="xiangqi">中国象棋</button>
@@ -58,7 +58,7 @@
           </div>
           <div id="app-preview" class="preview-image">
             <a id="preview-link" href="./play/?game=chess" aria-label="打开国际象棋">
-              <img id="preview-shot" src="./images/launch/chess.webp" width="1280" height="860" alt="CEL 国际象棋网页实拍，右侧为 Stockfish 的候选走法与搜索深度" fetchpriority="high">
+              <img id="preview-shot" src="./images/boards/chess.webp" width="1120" height="840" alt="CEL 国际象棋棋盘实拍，白方视角的西班牙开局" fetchpriority="high">
             </a>
           </div>
         </div>
@@ -81,10 +81,10 @@
             <tr><th scope="col">棋种</th><th scope="col">桌面引擎</th><th scope="col">网页分析</th><th scope="col"><span class="sr-only">试玩</span></th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row"><span class="game-icon red" aria-hidden="true">車</span>中国象棋</th><td><strong>Pikafish</strong> <span>人机与多变化线分析</span></td><td>内置搜索 <span>候选走法与变化线</span></td><td><a href="./play/?game=xiangqi" aria-label="试玩中国象棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
-            <tr><th scope="row"><span class="game-icon" aria-hidden="true">♞</span>国际象棋</th><td><strong>Stockfish</strong> <span>原生人机与深度分析</span></td><td>Stockfish.js <span>候选走法与局面评估</span></td><td><a href="./play/?game=chess" aria-label="试玩国际象棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
-            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 21 21" fill="none"><path d="M4 1v19m6.5-19v19M17 1v19M1 4h19M1 10.5h19M1 17h19" stroke="currentColor" opacity=".45"/><circle cx="10.5" cy="10.5" r="4" fill="currentColor"/></svg></span>五子棋</th><td><strong>Rapfi</strong> <span>人机与多候选变化线</span></td><td>内置搜索 <span>候选点与启发分</span></td><td><a href="./play/?game=gomoku" aria-label="试玩五子棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
-            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 21 21" fill="none"><circle cx="7.2" cy="7.2" r="4.6" fill="currentColor"/><circle cx="13.8" cy="13.8" r="4.2" stroke="currentColor"/></svg></span>围棋</th><td><strong>KataGo</strong> <span>人机、胜率与预计领先</span></td><td>内置分析 <span>候选点与启发分</span></td><td><a href="./play/?game=go" aria-label="试玩围棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon red" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.3"/><circle cx="12" cy="12" r="6.3" opacity=".55"/><path d="M12 8v8m-3.2-6.8h6.4m-6.4 5.6h6.4m-5.3-4v2.4h4.2v-2.4z"/></svg></span>中国象棋</th><td><strong>Pikafish</strong> <span>人机与多变化线分析</span></td><td>内置搜索 <span>候选走法与变化线</span></td><td><a href="./play/?game=xiangqi" aria-label="试玩中国象棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19h9m-8-2.5h7v-2.2c0-1.4.7-2.5 1.3-3.7.4-.8.5-1.5.2-2.4L14 5l-3 .7.3 1.7-3.7 2.9a1.6 1.6 0 0 0 1.2 2.8l2.3-.4-2 3.8"/></svg></span>国际象棋</th><td><strong>Stockfish</strong> <span>原生人机与深度分析</span></td><td>Stockfish.js <span>候选走法与局面评估</span></td><td><a href="./play/?game=chess" aria-label="试玩国际象棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16m5-16v16m5-16v16M4 7h16M4 12h16M4 17h16" opacity=".46"/><circle cx="7" cy="12" r="1.75" fill="currentColor"/><circle cx="12" cy="12" r="1.75" fill="currentColor"/><circle cx="17" cy="12" r="1.75" fill="currentColor"/><circle cx="12" cy="7" r="1.75" fill="#e7eee1"/></svg></span>五子棋</th><td><strong>Rapfi</strong> <span>人机与多候选变化线</span></td><td>内置搜索 <span>候选点与启发分</span></td><td><a href="./play/?game=gomoku" aria-label="试玩五子棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
+            <tr><th scope="row"><span class="game-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16m5-16v16m5-16v16M4 7h16M4 12h16M4 17h16" opacity=".46"/><circle cx="12" cy="12" r="1.8" fill="#e7eee1"/><circle cx="12" cy="7" r="1.8" fill="currentColor"/><circle cx="7" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="17" r="1.8" fill="currentColor"/></svg></span>围棋</th><td><strong>KataGo</strong> <span>人机、胜率与预计领先</span></td><td>内置分析 <span>候选点与启发分</span></td><td><a href="./play/?game=go" aria-label="试玩围棋">试玩 <span aria-hidden="true">↗</span></a></td></tr>
           </tbody>
         </table>
       </div>
