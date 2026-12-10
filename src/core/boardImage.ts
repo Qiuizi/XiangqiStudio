@@ -83,25 +83,6 @@ function stone(d:ReturnType<typeof describe>):BoardImageCell{
  const coverage=central.filter(c=>delta(c,d.base)>Math.max(13,d.noise*2.2)).length/central.length;
  if(dark>=.72&&foreground<108)return {piece:'black',confidence:.63+dark*.30,uncertain:false};
  if(bright>=.66&&foreground>=147)return {piece:'white',confidence:.57+bright*.34,uncertain:false};
- const sector=(radius:number, tolerance:number)=>d.raw.filter((_,i)=>{const [x,y]=samples[i];return Math.abs(Math.hypot(x,y)-radius)<tolerance&&Math.abs(x)>.055&&Math.abs(y)>.055;});
- // Printed move numbers occupy the center; the ring still shows the disc.
- const annulus=sector(.27,.065);
- const annulusDark=annulus.filter(c=>luma(c)<Math.min(115,base-20)).length/annulus.length;
- const annulusLight=annulus.filter(c=>luma(c)>base+11||(luma(c)>=188&&chroma(c)+18<chroma(d.base))).length/annulus.length;
- if(annulusDark>.70)return {piece:'black',confidence:.56+annulusDark*.34,uncertain:false};
- if(annulusLight>.72)return {piece:'white',confidence:.56+annulusLight*.32,uncertain:false};
- if(base>220&&chroma(d.base)<28){
-   // On a white diagram, only a near-circular dark outline distinguishes a
-   // white stone from an empty square. Require evidence in every quadrant
-   // away from the straight grid lines.
-   const outline=[[],[],[],[]] as number[][];
-   d.raw.forEach((c,i)=>{
-     const [x,y]=samples[i], r=Math.hypot(x,y);
-     if(r>=.36&&r<=.52&&Math.abs(x)>.09&&Math.abs(y)>.09)outline[(x>0?1:0)+(y>0?2:0)].push(luma(c));
-   });
-   if(outline.every(v=>v.some(value=>value<base-35))&&annulusDark<.25)
-     return {piece:'white',confidence:.66,uncertain:true};
- }
  return coverage<.34?{piece:null,confidence:.93-coverage,uncertain:false}:{piece:null,confidence:.32,uncertain:true};
 }
 export function recognizeBoardImage(image:BoardImagePixels,options:BoardImageOptions):BoardImageResult{

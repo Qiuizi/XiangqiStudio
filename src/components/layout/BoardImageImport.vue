@@ -143,7 +143,8 @@ async function scan(){
       corners:byPixels.length===4?[byPixels[0],byPixels[1],byPixels[2],byPixels[3]]:undefined});
     const expected=kind.value==='western'||kind.value==='xiangqi';
     const ready=result.cells.flat().filter(c=>c.piece&&!c.uncertain).length;
-    if(expected&&ready<2){
+    const questionable=result.cells.flat().filter(c=>c.uncertain).length;
+    if(expected&&(ready<2||questionable>=Math.ceil(result.columns*result.rows/8))){
       error.value='这张图的棋子样式未能可靠识别。可以在预览手动录入，或改用 CEL 棋盘截图。';
     }
     cells.value=result.cells.map(row=>row.map(cell=>kind.value==='xiangqi'&&cell.uncertain?{...cell,piece:null}:cell));
