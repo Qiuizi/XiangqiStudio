@@ -48,3 +48,16 @@ describe('review branches',()=>{
   expect(()=>saveReviewLine({...memory(),setItem:()=>{throw Error('quota');}},line)).toThrow('quota');
  });
 });
+
+describe('recovery from one damaged saved row',()=>{
+ it('retains unreadable rows when adding and updating a separate valid line',()=>{
+  const store=memory();
+  const damaged={id:'damaged',name:'unsalvaged',source:{game:'westernChess',fen:'old format'},moves:['e2e4']};
+  store.setItem(reviewKey,JSON.stringify([damaged]));
+  const line:ReviewLine={id:'a',name:'a',moves:['e2e4'],source:{game:'westernChess',fen:new Chess().fen(),following:[],ply:0},updatedAt:1};
+  saveReviewLine(store,line);
+  saveReviewLine(store,{...line,name:'revised',updatedAt:2});
+  expect(readReviewLines(store).map(x=>x.name)).toEqual(['revised']);
+  expect(JSON.parse(store.getItem(reviewKey)!)).toContainEqual(damaged);
+ });
+});

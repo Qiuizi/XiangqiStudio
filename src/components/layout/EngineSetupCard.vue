@@ -35,13 +35,12 @@ import { configuredEngine,configureEngine,readEnginePlan,setupState,type Officia
 const {game}=defineProps<{game:EngineGameId}>();
 const plan=ref<OfficialEnginePlan>(),error=ref(''),agreed=ref(false);
 const state=setupState(game);
-const picked=computed(()=>state.error&&plan.value?.existing&&configuredEngine(game)?.executable!==plan.value.existing.executable
-  ? plan.value.existing : configuredEngine(game)??plan.value?.existing??null);
+const picked=computed(()=>configuredEngine(game)??plan.value?.existing??null);
 const requiresTerms=computed(()=>game==='game'&&!picked.value);
 const prettySize=computed(()=>((plan.value?.downloadBytes??0)/1048576).toFixed(1)+' MiB');
 async function showTerms(){try{await openUrl('https://www.pikafish.com/en/list.html');}catch{error.value='无法打开条款，请检查系统浏览器。';}}
 async function refresh(){error.value='';try{plan.value=await readEnginePlan(game);}catch(e){error.value=String(e);}}
-async function run(files:EngineFiles|null){if(await configureEngine(game,files,agreed.value))await refresh();}
+async function run(files:EngineFiles|null){if(await configureEngine(game,files,agreed.value,plan.value?.existing??null))await refresh();}
 onMounted(refresh);
 </script>
 <style scoped>

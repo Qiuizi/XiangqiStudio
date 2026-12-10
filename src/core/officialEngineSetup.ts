@@ -65,15 +65,23 @@ export async function probeEngine(game:EngineGameId,files:EngineFiles):Promise<s
   return String.fromCharCode(65+move.x!)+(15-move.y!);
 }
 
-export async function configureEngine(game:EngineGameId,existing:EngineFiles|null,acceptPikafishTerms:boolean){
+export async function configureEngine(game:EngineGameId,existing:EngineFiles|null,acceptPikafishTerms:boolean,localFallback:EngineFiles|null=null){
   const state=setupState(game);
   if(state.stage)return false;
   state.error=false;state.message='';state.verifiedPath='';
   state.stage=existing?'probe':'download';
   try{
-    const files=existing??await invoke<EngineFiles>('engine_setup_install',{game,acceptPikafishTerms});
+    let files=existing??await invoke<EngineFiles>('engine_setup_install',{game,acceptPikafishTerms});
     state.stage='probe';
-    const move=await probeEngine(game,files);
+    let move:string;
+    try { move=await probeEngine(game,files); }
+    catch (error) {
+      if(!existing || !localFallback ||
+        (files.executable===localFallback.executable && files.model===localFallback.model && files.config===localFallback.config)) throw error;
+      // Only retry a discovered local installation; never download implicitly.
+      files=localFallback;
+      move=await probeEngine(game,files);
+    }
     // Update persisted preferences only after an actual native legal move.
     if(game==='game'){
       const settings=useEngineSettingsStore();

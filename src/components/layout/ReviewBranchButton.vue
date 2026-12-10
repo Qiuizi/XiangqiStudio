@@ -103,7 +103,7 @@ async function open(){
   resetTrial();rebuildSaved();await nextTick();panel.value?.showModal();
 }
 function close(){panel.value?.close();anchor.value=undefined;void nextTick(()=>trigger.value?.focus());}
-function requestChange(action:()=>void){if(signature.value!==digest())pendingAction.value=action;else action();}
+function requestChange(action:()=>void){if(signature.value!==digest())pendingAction.value=action;else{pendingAction.value=null;action();}}
 function applyPending(){const go=pendingAction.value;pendingAction.value=null;go?.();}
 function tryClose(){requestChange(close);}
 onBeforeUnmount(()=>panel.value?.close());
@@ -117,9 +117,9 @@ function save(){
   if(!anchor.value||!trialMoves.value.length)return;
   const previousName=name.value;
   name.value||='第 '+anchor.value.ply+' 步后 · '+(trialFrames.value[1]?.notation??'试走');
-  const id=editingId.value??globalThis.crypto.randomUUID();
-  try{const rows=saveReviewLine(localStorage,{id,name:name.value,source:anchor.value,moves:[...trialMoves.value],updatedAt:Date.now()});
-    saved.value=rows.filter(l=>l.source.game===anchor.value?.game);editingId.value=id;signature.value=digest();status('已保存在本机。');
+  try{const id=editingId.value??globalThis.crypto.randomUUID?.()??Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte=>byte.toString(16).padStart(2,'0')).join('');
+    const rows=saveReviewLine(localStorage,{id,name:name.value,source:anchor.value,moves:[...trialMoves.value],updatedAt:Date.now()});
+    saved.value=rows.filter(l=>l.source.game===anchor.value?.game);editingId.value=id;signature.value=digest();pendingAction.value=null;status('已保存在本机。');
   }catch(e){name.value=previousName;status(e instanceof Error?e.message:'保存失败。',true);}
 }
 const trialFrames=computed(()=>anchor.value?buildReviewLine(anchor.value.game,anchor.value.fen,trialMoves.value):[]);

@@ -44,21 +44,22 @@ function parseLine(x:unknown):ReviewLine|null{
 }
 type StorageReader=Pick<Storage,'getItem'>;
 type StorageWriter=Pick<Storage,'getItem'|'setItem'>;
-function read(storage:StorageReader):ReviewLine[]{
+function read(storage:StorageReader):unknown[]{
   const raw=storage.getItem(reviewKey);if(raw===null)return [];
   const rows:unknown=JSON.parse(raw);
   if(!Array.isArray(rows)) throw Error('本地分支格式无法读取。');
-  return rows.map(parseLine).filter((l):l is ReviewLine=>l!==null);
+  return rows;
 }
 export function readReviewLines(storage:StorageReader):ReviewLine[]{
-  return read(storage).sort((a,b)=>b.updatedAt-a.updatedAt);
+  return read(storage).map(parseLine).filter((row):row is ReviewLine=>row!==null).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
 export function saveReviewLine(storage:StorageWriter,line:ReviewLine):ReviewLine[]{
   if(!parseLine(line))throw Error('分支没有可保存的走法。');
   buildReviewLine(line.source.game,line.source.fen,line.moves);
-  const previous=read(storage),exists=previous.some(l=>l.id===line.id);
+  const previous=read(storage),exists=previous.some(row=>parseLine(row)?.id===line.id);
   if(!exists&&previous.length>=maxBranches)throw Error('已保存 100 条分支，仍可续走并保存已有分支。');
-  const next=[line,...previous.filter(l=>l.id!==line.id)];
+  // Keep unreadable records so they can still be recovered later.
+  const next=[line,...previous.filter(row=>parseLine(row)?.id!==line.id)];
   storage.setItem(reviewKey,JSON.stringify(next));
-  return next.sort((a,b)=>b.updatedAt-a.updatedAt);
+  return next.map(parseLine).filter((row):row is ReviewLine=>row!==null).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
