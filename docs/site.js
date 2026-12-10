@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const games = {
-    chess: ['国际象棋', 'Stockfish 网页分析', '右侧为 Stockfish 的候选走法与搜索深度'],
-    xiangqi: ['中国象棋', '浏览器内置搜索', '右侧为内置搜索返回的候选走法和变化线'],
-    gomoku: ['五子棋', '浏览器内置搜索', '棋盘上标有候选落点，右侧为内置搜索评分'],
-    go: ['围棋', '浏览器内置分析', '棋盘上标有候选落点，右侧为内置分析的启发分'],
+    chess: ['国际象棋', 'Stockfish 网页分析', '白方视角的西班牙开局'],
+    xiangqi: ['中国象棋', '浏览器内置搜索', '红方在下的标准开局，含楚河汉界和九宫'],
+    gomoku: ['五子棋', '浏览器内置搜索', '十五路棋盘中盘局面，黑白棋子落在交点'],
+    go: ['围棋', '浏览器内置分析', '十九路棋盘开局，四角已落子'],
   };
   const tabs = document.querySelector('.game-tabs');
   const buttons = Array.from(tabs.querySelectorAll('button'));
@@ -29,8 +29,8 @@
     selected.setAttribute('aria-selected', 'true');
     selected.tabIndex = 0;
     panel.setAttribute('aria-labelledby', button.id);
-    shot.src = './images/launch/' + game + '.webp';
-    shot.alt = 'CEL ' + name + '网页实拍，' + alt;
+    shot.src = './images/boards/' + game + '.webp';
+    shot.alt = 'CEL ' + name + '棋盘实拍，' + alt;
     link.href = cta.href = './play/?game=' + game;
     link.setAttribute('aria-label', '打开' + name);
     cta.firstChild.nodeValue = '打开' + name + ' ';
