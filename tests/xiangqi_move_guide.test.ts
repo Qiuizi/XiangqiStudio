@@ -5,6 +5,7 @@ import { formatEngineGuide, matchSearchLimits } from '../src/core/chess/moveGuid
 import type { LocalAnalysisRequest, LocalAnalysisResponse } from '../src/core/chess/localAnalysis.worker';
 import { analyseLocally } from '../src/core/chess/localAnalysis';
 import { useGameStore } from '../src/stores/gameStore';
+import { AI_HINTS_PREFERENCE_KEY, useAiHintsStore } from '../src/stores/aiHintsStore';
 import { useEngineSettingsStore } from '../src/stores/engineSettingsStore';
 
 const { invoke, listen, events } = vi.hoisted(() => ({
@@ -104,6 +105,45 @@ describe('Xiangqi engine-backed hints', () => {
     expect(game.moveGuideEnabled).toBe(true);
     game.cancelMoveGuide();
     expect(game.history).toHaveLength(0);
+  });
+
+  it('suspends search on navigation without losing the setting, and resumes the visible replay frame', async () => {
+    const values=new Map<string,string>();
+    vi.stubGlobal('localStorage', {getItem:(key:string)=>values.get(key)??null, setItem:(key:string,value:string)=>values.set(key,value)});
+    const game = await setupNative();
+    expect(game.moveGuideEnabled).toBe(false);
+    game.activateMoveGuide();
+    game.toggleMoveGuide();
+    expect(values.get(AI_HINTS_PREFERENCE_KEY)).toBe('1');
+    await vi.waitFor(() => expect(latestNativeSearch()).toBeDefined());
+    const staleId=latestNativeSearch().searchId;
+    game.suspendMoveGuide();
+    await vi.waitFor(()=>expect(invoke).toHaveBeenCalledWith('stop_search'));
+    emit('engine-bestmove', { search_id:staleId, is_ai_move:false, bestmove:'h2e2' });
+    expect(game.moveGuideCandidates).toEqual([]);
+    expect(game.moveGuideEnabled).toBe(true);
+    const sample=new XiangqiBoard();
+    expect(sample.makeMove({file:7,rank:2},{file:4,rank:2})).toBeTruthy();
+    const reviewFen=sample.getFen();
+    game.activateMoveGuide(reviewFen);
+    await vi.waitFor(()=>expect(latestNativeSearch()).toMatchObject({fen:reviewFen,isAiMove:false}));
+    const reviewId=latestNativeSearch().searchId;
+    expect(reviewId).not.toBe(staleId);
+
+    emit('engine-status','starting');
+    expect(game.moveGuideCandidates).toEqual([]);
+    emit('engine-bestmove', { search_id:reviewId,is_ai_move:false,bestmove:'h7e7' });
+    expect(game.moveGuideCandidates).toEqual([]);
+    expect(game.moveGuideEnabled).toBe(true);
+    emit('engine-ready',true);
+    await vi.waitFor(()=>expect(latestNativeSearch().searchId).not.toBe(reviewId));
+    expect(latestNativeSearch()).toMatchObject({fen:reviewFen,isAiMove:false});
+    expect(game.history).toHaveLength(0);
+    setActivePinia(createPinia());
+    expect(useAiHintsStore().enabled).toBe(true);
+    useAiHintsStore().enabled=false;
+    setActivePinia(createPinia());
+    expect(useAiHintsStore().enabled).toBe(false);
   });
 
   it('reports unavailable native engines honestly', () => {

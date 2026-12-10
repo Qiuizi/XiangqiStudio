@@ -1,1 +1,0 @@
-import{r as e}from"./_plugin-vue_export-helper-DJUwq3Iv.js";import{d as t}from"./index-Dv6oy4bo.js";var n=t(`x`,[[`path`,{d:`M18 6 6 18`,key:`1bl5f8`}],[`path`,{d:`m6 6 12 12`,key:`d8bk6v`}]]);async function r(t,n){await e(`plugin:opener|open_url`,{url:t,with:n})}export{n,r as t};

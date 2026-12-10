@@ -112,12 +112,13 @@ function onMakeMove(from: Position, to: Position) {
 
 onBeforeUnmount(() => {
   gameStore.setLiveTrend(false);
-  gameStore.cancelMoveGuide();
+  gameStore.suspendMoveGuide();
   gameStore.cancelBrowserPositionAnalysis();
 });
 
 onMounted(() => {
   gameStore.setLiveTrend(true);
+  gameStore.activateMoveGuide(previewFen.value);
   // If engine is not initialized yet, trigger initialization
   gameStore.initEngine();
   gameStore.resumeBrowserOpponent();

@@ -31,7 +31,7 @@
             </div>
           </div>
           <div class="board-actions">
-            <button type="button" :disabled="!enabled||active.finished" :aria-pressed="showHint" @click="toggleHints">
+            <button type="button" :disabled="!showHint&&(!enabled||active.finished)" :aria-pressed="showHint" @click="toggleHints">
               <Lightbulb :size="16" /> AI 提示
             </button>
             <button type="button" :disabled="total===0" @click="undo"><Undo2 :size="15" /> 悔棋</button>
@@ -71,6 +71,8 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
+import { storeToRefs } from 'pinia';
+import { useAiHintsStore } from '../stores/aiHintsStore';
 import { Lightbulb, RotateCcw, ScanLine, Undo2 } from 'lucide-vue-next';
 import PositionTrend from '../components/chess/PositionTrend.vue';
 import { countReversi, createReversi, placeReversi, reversiCoordinate, reversiMoves, type ReversiCell, type ReversiState } from '../core/reversi';
@@ -95,7 +97,7 @@ const files='ABCDEFGH'.split('');
 const focusIndex=ref(19);
 const canPlace=computed(()=>previewStep.value===null&&!live.value.finished&&(mode.value!=='computer'||live.value.turn==='black'));
 const legal=computed(()=>new Set(reversiMoves(live.value.board,live.value.turn).map(m=>m.index)));
-const showHint=ref(false);
+const { enabled: showHint }=storeToRefs(useAiHintsStore());
 const hintReports=shallowRef(new Map<ReversiState,readonly ReversiCandidate[]>());
 const hintError=shallowRef<{position:ReversiState,message:string}|null>(null);
 const mayHint=computed(()=>showHint.value&&enabled.value&&!active.value.finished&&
@@ -235,11 +237,12 @@ function resumeLive(){
   schedule();
 }
 function unbindPreview(){previewStep.value=null;resumeLive();}
-function toggleHints(){
-  showHint.value=!showHint.value;hintError.value=null;
-  if(!showHint.value&&activeHint)stop();
+function toggleHints(){showHint.value=!showHint.value;}
+watch(showHint, enabled=>{
+  hintError.value=null;
+  if(!enabled&&activeHint)stop();
   schedule();
-}
+},{flush:'sync'});
 function undo(){
   if(total.value===0)return;
   if(runningStep.value!==null)attempted.delete(runningStep.value);
@@ -291,7 +294,7 @@ watch(mode,()=>{
 watch([source,nativePath,level],()=>{
   stop();attempted.clear();fullSearches=new WeakSet();samples.value=new Map();
   hintReports.value=new Map();hintError.value=null;problem.value='';schedule();
-});
+},{flush:'sync'});
 onActivated(()=>{visible=true;schedule();});
 onDeactivated(()=>{visible=false;if(runningStep.value!==null)attempted.delete(runningStep.value);stop();});
 onBeforeUnmount(()=>{visible=false;stop();});

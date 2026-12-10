@@ -1,4 +1,5 @@
-import { defineStore } from 'pinia';
+import { defineStore, storeToRefs } from 'pinia';
+import { useAiHintsStore } from './aiHintsStore';
 import { xiangqiTrendScore, type XiangqiScoreSample, type TrendPoint } from '../core/positionTrend';
 import { ref, computed, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
@@ -91,8 +92,13 @@ export const useGameStore = defineStore('game', () => {
   let browserAnalysisRequest = 0;
   let browserAnalysisTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  const moveGuideEnabled = ref(false);
-  const moveGuideCandidates = ref<Move[]>([]);
+  const { enabled: moveGuideEnabled } = storeToRefs(useAiHintsStore());
+  const guideCandidates = ref<Move[]>([]);
+  const guideResultFen = ref<string | null>(null);
+  let guideSurfaceActive = false;
+  const moveGuideCandidates = computed(() => moveGuideEnabled.value &&
+    guideResultFen.value !== null && guideResultFen.value === (moveGuideTarget.value ?? currentFen.value)
+    ? guideCandidates.value : []);
   const moveGuide = computed(() => moveGuideCandidates.value[0] ?? null);
   const moveGuideTarget = ref<string | null>(null);
   const guideLines = new Map<number, string>();
@@ -241,13 +247,14 @@ export const useGameStore = defineStore('game', () => {
 
   function finishMoveGuide(moves: (string | undefined)[] = [], error?: string) {
     clearGuideRequest();
-    if (!moveGuideEnabled.value || !moveGuideFen || moveGuideFen !== (moveGuideTarget.value ?? currentFen.value)) return;
+    if (!guideSurfaceActive || !moveGuideEnabled.value || !moveGuideFen || moveGuideFen !== (moveGuideTarget.value ?? currentFen.value)) return;
     const position = new XiangqiBoard(moveGuideFen);
     const candidates = error ? [] : [...new Set(moves)].flatMap(uci => {
       const move = formatEngineGuide(position, uci);
       return move ? [move] : [];
     }).slice(0,3);
-    moveGuideCandidates.value = candidates;
+    guideResultFen.value = moveGuideFen;
+    guideCandidates.value = candidates;
     moveGuideStatus.value = candidates.length
       ? `${analysisEngineName.value}推荐：${candidates.map((m,i)=>`${i+1}. ${m.notation}`).join('　')}`
       : error || '这个局面没有可用的推荐走法。';
@@ -264,7 +271,8 @@ export const useGameStore = defineStore('game', () => {
         void queueNativeCommand(() => invoke('stop_search')).catch(console.warn);
       }
     }
-    moveGuideCandidates.value = [];
+    guideResultFen.value = null;
+    guideCandidates.value = [];
     moveGuideFen = null;
     guideLines.clear();
   }
@@ -273,19 +281,31 @@ export const useGameStore = defineStore('game', () => {
     moveGuideEnabled.value = false;
     abortMoveGuide();
     moveGuideStatus.value = '';
+  }
+
+  function suspendMoveGuide() {
+    guideSurfaceActive = false;
+    abortMoveGuide();
+    moveGuideStatus.value = '';
     moveGuideTarget.value = null;
   }
 
+  function activateMoveGuide(fen: string | null = null) {
+    guideSurfaceActive = true;
+    if (fen === moveGuideTarget.value) beginMoveGuide();
+    else moveGuideTarget.value = fen;
+  }
+
   function setMoveGuidePosition(fen: string | null) { moveGuideTarget.value = fen; }
+
   function toggleMoveGuide(fen: string | null = null) {
     if (moveGuideEnabled.value) return cancelMoveGuide();
-    moveGuideTarget.value = fen;
     moveGuideEnabled.value = true;
-    beginMoveGuide();
+    activateMoveGuide(fen);
   }
 
   function beginMoveGuide() {
-    if (!moveGuideEnabled.value) return;
+    if (!guideSurfaceActive || !moveGuideEnabled.value) return;
     abortMoveGuide();
     cancelLiveTrend();
     moveGuideFen = moveGuideTarget.value ?? currentFen.value;
@@ -337,7 +357,7 @@ export const useGameStore = defineStore('game', () => {
 
   // Post-flush coalesces position and turn updates; IDs reject older search replies.
   watch([boardVersion, gameMode, playerSide, studySubMode, moveGuideTarget, isAiThinking, isEngineReady], () => {
-    if (moveGuideEnabled.value) beginMoveGuide();
+    if (guideSurfaceActive && moveGuideEnabled.value) beginMoveGuide();
   }, { flush:'post' });
 
   // Stabilized recommended arrow state
@@ -1584,6 +1604,8 @@ export const useGameStore = defineStore('game', () => {
     moveGuide,
     moveGuideCandidates,
     setMoveGuidePosition,
+    activateMoveGuide,
+    suspendMoveGuide,
     toggleMoveGuide,
     cancelMoveGuide,
     moveGuideStatus,
