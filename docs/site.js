@@ -5,6 +5,7 @@
     xiangqi: ['中国象棋', '浏览器内置搜索', '红方在下的标准开局，含楚河汉界和九宫'],
     gomoku: ['五子棋', '浏览器内置搜索', '十五路棋盘中盘局面，黑白棋子落在交点'],
     go: ['围棋', '浏览器内置分析', '十九路棋盘开局，四角已落子'],
+    reversi: ['黑白棋', '浏览器内置搜索', '八乘八棋盘实战局面，黑白棋子落在方格中心'],
   };
   const tabs = document.querySelector('.game-tabs');
   const buttons = Array.from(tabs.querySelectorAll('button'));
