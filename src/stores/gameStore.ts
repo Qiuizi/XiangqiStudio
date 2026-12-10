@@ -5,6 +5,7 @@ import { ref, computed, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { XiangqiBoard } from '../core/chess/board';
+import { HINT_RANKS, hintWinPercent } from '../core/hintOutcomes';
 import { formatEngineGuide, matchSearchLimits } from '../core/chess/moveGuide';
 import type { LocalAnalysisResult } from '../core/chess/localAnalysis';
 import type { LocalAnalysisRequest, LocalAnalysisResponse } from '../core/chess/localAnalysis.worker';
@@ -93,7 +94,7 @@ export const useGameStore = defineStore('game', () => {
   let browserAnalysisTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const { enabled: moveGuideEnabled } = storeToRefs(useAiHintsStore());
-  const guideCandidates = ref<Move[]>([]);
+  const guideCandidates = ref<(Move & { rank: number; winPercent: number | null })[]>([]);
   const guideResultFen = ref<string | null>(null);
   let guideSurfaceActive = false;
   const moveGuideCandidates = computed(() => moveGuideEnabled.value &&
@@ -101,7 +102,8 @@ export const useGameStore = defineStore('game', () => {
     ? guideCandidates.value : []);
   const moveGuide = computed(() => moveGuideCandidates.value[0] ?? null);
   const moveGuideTarget = ref<string | null>(null);
-  const guideLines = new Map<number, string>();
+  type GuideLine = { rank: number; uci: string | undefined; wdl?: unknown };
+  const guideLines = new Map<number, Map<number, GuideLine>>();
   const moveGuideStatus = ref('');
   let moveGuideFen: string | null = null;
   let guideSearchId: number | null = null;
@@ -245,18 +247,22 @@ export const useGameStore = defineStore('game', () => {
     return true; // replay
   });
 
-  function finishMoveGuide(moves: (string | undefined)[] = [], error?: string) {
+  function finishMoveGuide(lines: GuideLine[] = [], error?: string) {
     clearGuideRequest();
     if (!guideSurfaceActive || !moveGuideEnabled.value || !moveGuideFen || moveGuideFen !== (moveGuideTarget.value ?? currentFen.value)) return;
     const position = new XiangqiBoard(moveGuideFen);
-    const candidates = error ? [] : [...new Set(moves)].flatMap(uci => {
+    const seen = new Set<string>();
+    const candidates = error ? [] : lines.sort((a,b) => a.rank - b.rank).flatMap(({ rank, uci, wdl }) => {
+      if (!uci || seen.has(uci)) return [];
       const move = formatEngineGuide(position, uci);
-      return move ? [move] : [];
-    }).slice(0,3);
+      if (!move) return [];
+      seen.add(uci);
+      return [{ ...move, rank, winPercent: hintWinPercent(wdl) }];
+    });
     guideResultFen.value = moveGuideFen;
     guideCandidates.value = candidates;
     moveGuideStatus.value = candidates.length
-      ? `${analysisEngineName.value}推荐：${candidates.map((m,i)=>`${i+1}. ${m.notation}`).join('　')}`
+      ? `${analysisEngineName.value}推荐：${candidates.map(m=>`${m.rank}. ${m.notation}`).join('　')}`
       : error || '这个局面没有可用的推荐走法。';
     scheduleLiveTrend();
   }
@@ -349,7 +355,7 @@ export const useGameStore = defineStore('game', () => {
     }, Math.max(8000, expectedTimeMs + 6000));
     void queueNativeCommand(async () => {
       if (guideSearchId !== searchId) return;
-      await invoke<number>('search_position', { searchId, fen, moves: [], searchType, limitValue, isAiMove: false, multiPvOverride: 3 });
+      await invoke<number>('search_position', { searchId, fen, moves: [], searchType, limitValue, isAiMove: false, multiPvOverride: HINT_RANKS.length });
     }).catch(() => {
       if (guideSearchId === searchId) finishMoveGuide([], '引擎未能计算建议，请重试。');
     });
@@ -536,7 +542,12 @@ export const useGameStore = defineStore('game', () => {
           if(fen)recordTrend(fen,payload.score_cp,payload.score_mate,payload.depth,engineName.value||'Pikafish');
         }
         if (guideSearchId !== null && payload.search_id === guideSearchId) {
-          if (rank >= 1 && rank <= 3 && typeof payload.pv?.[0] === 'string') guideLines.set(rank,payload.pv[0]);
+          if (HINT_RANKS.some(n => n === rank) && typeof payload.pv?.[0] === 'string') {
+            const depth = Number(payload.depth) || 0;
+            const batch = guideLines.get(depth) ?? new Map<number, GuideLine>();
+            batch.set(rank, { rank, uci: payload.pv[0], wdl: payload.wdl });
+            guideLines.set(depth, batch);
+          }
           return;
         }
         if(trendSearch && trendSearch.id===payload.search_id && trendSearch.trendOnly)return;
@@ -649,7 +660,10 @@ export const useGameStore = defineStore('game', () => {
         }
 
         if (guideSearchId === search_id) {
-          finishMoveGuide([guideLines.get(1) ?? bestmove,guideLines.get(2),guideLines.get(3)]);
+          const batches = [...guideLines].filter(([, batch]) => batch.has(1))
+            .sort(([depthA,a],[depthB,b]) => b.size - a.size || depthB - depthA);
+          const batch = batches[0]?.[1];
+          finishMoveGuide(batch ? [...batch.values()] : [{ rank: 1, uci: bestmove }]);
           return;
         }
 
@@ -782,7 +796,7 @@ export const useGameStore = defineStore('game', () => {
           if (data.phase === 'done') {
             releaseBrowserWorker();
             browserAnalysisStatus.value = '';
-            finishMoveGuide(data.result.lines.map(line => line.pv[0]));
+            finishMoveGuide(data.result.lines.map((line, i) => ({ rank: i + 1, uci: line.pv[0] })));
           }
           return;
         }
@@ -807,7 +821,7 @@ export const useGameStore = defineStore('game', () => {
       browserAnalysisWorker.onerror = () => fail('无法启动浏览器分析，请刷新或换用支持 Web Worker 的浏览器。');
       browserAnalysisTimeout = setTimeout(() => fail('浏览器分析超时，可点击重新分析。'), 5000);
       const settings = useEngineSettingsStore();
-      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: guide ? 3 : trendOnly ? 1 : settings.multiPv } } satisfies LocalAnalysisRequest);
+      browserAnalysisWorker.postMessage({ id, fen, options: { multiPv: guide ? HINT_RANKS.length : trendOnly ? 1 : settings.multiPv } } satisfies LocalAnalysisRequest);
     } catch {
       fail('当前浏览器不支持本地分析，请刷新或更换浏览器。');
     }

@@ -41,8 +41,9 @@
           >
             <path d="M 1 1 L 7 4 L 1 7 z" fill="#187853" />
           </marker>
-          <marker :id="guideMarkerId" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-            <path d="M 1 1 L 7 4 L 1 7 z" fill="#8e3a2c" />
+          <marker v-for="rank in HINT_RANKS" :key="rank" :id="guideMarkerId + rank"
+            markerWidth="5" markerHeight="5" refX="6" refY="4" viewBox="0 0 8 8" orient="auto">
+            <path d="M 1 1 L 7 4 L 1 7 z" :fill="HINT_COLORS[rank - 1]" />
           </marker>
         </defs>
 
@@ -195,23 +196,29 @@
 
       <!-- 4. AI 推荐箭头层 (SVG Arrow Layer) -->
       <svg 
-        v-if="aiArrow && aiArrowCoord" 
+        v-if="aiArrowCoord || rankedPoints.length"
         class="arrow-layer-svg"
-        :data-move-guide="isGuideArrow ? 'local' : undefined"
+        :data-move-guide="rankedPoints.length ? 'local' : undefined"
         aria-hidden="true"
         :viewBox="`0 0 ${stageWidth} ${stageHeight}`"
         :width="stageWidth"
         :height="stageHeight"
       >
-        <line 
+        <g v-for="point in [...rankedPoints].reverse()" :key="point.move.uci"
+          :data-xiangqi-hint-line="point.move.uci" :data-rank="point.rank">
+          <path :d="point.path" fill="none" stroke="#fff6df" stroke-width="5.6" stroke-linecap="round" />
+          <path :d="point.path" fill="none" :stroke="point.color" stroke-width="3.3" stroke-linecap="round"
+            :marker-end="`url(#${guideMarkerId}${point.rank})`" />
+        </g>
+        <line v-if="aiArrowCoord && !rankedPoints.length"
           :x1="aiArrowCoord.from.x" 
           :y1="aiArrowCoord.from.y" 
           :x2="aiArrowCoord.to.x" 
           :y2="aiArrowCoord.to.y" 
-          :stroke="isGuideArrow ? '#8e3a2c' : '#187853'"
+          stroke="#187853"
           stroke-width="4.5" 
           stroke-linecap="round"
-          :marker-end="`url(#${isGuideArrow ? guideMarkerId : arrowId})`"
+          :marker-end="`url(#${arrowId})`"
           stroke-opacity="0.88"
         />
       </svg>
@@ -220,7 +227,7 @@
         <span v-for="point in rankedPoints" :key="point.move.uci" class="ranked-hint"
           :class="{ first: point.rank === 1 }" :data-ai-hint-rank="point.rank"
           :aria-label="`第 ${point.rank} 选：${point.move.notation}`" role="img"
-          :style="{ left: point.x+'px', top: point.y+'px' }">{{ point.rank }}</span>
+          :style="{ left: point.x+'px', top: point.y+'px', '--hint-color': point.color }">{{ point.rank }}</span>
       </div>
 
       <!-- One delegated pointer target, not 90 nodes and handlers. -->
@@ -278,6 +285,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, useId } from 'vue';
 import type { BoardGrid, Move, Position } from '../../core/chess/types';
+import { HINT_COLORS, HINT_RANKS } from '../../core/hintOutcomes';
 import ChessPiece from './ChessPiece.vue';
 import { boardPoint, boardPosition } from '../../core/chess/boardGeometry';
 
@@ -289,8 +297,7 @@ const props = defineProps<{
   inCheckKingPos: Position | null;
   flipped?: boolean;
   aiArrow?: { from: Position; to: Position } | null;
-  isGuideArrow?: boolean;
-  rankedHints?: Move[];
+  rankedHints?: (Move & { rank: number })[];
 }>();
 
 const emit = defineEmits<{
@@ -443,19 +450,21 @@ const checkKingCoord = computed(() => {
 const aiArrowCoord = computed(() => {
   if (!props.aiArrow) return null;
   const { from, to } = props.aiArrow;
-  const start = getCoord(from.file, from.rank);
-  const end = getCoord(to.file, to.rank);
-  if (!props.isGuideArrow || !props.grid[to.rank]?.[to.file]) return { from: start, to: end };
-  // A capture arrow should end just outside the target stone, not behind its face.
-  const distance = Math.hypot(end.x - start.x, end.y - start.y);
-  const inset = distance ? Math.min(0.46, (pieceSize.value * 0.56) / distance) : 0;
-  return { from: start, to: { x: end.x - (end.x - start.x) * inset, y: end.y - (end.y - start.y) * inset } };
+  return { from: getCoord(from.file, from.rank), to: getCoord(to.file, to.rank) };
 });
 
-const rankedPoints = computed(() => (props.rankedHints ?? []).slice(0,3).map((move,i,all)=>{
+const rankedPoints = computed(() => (props.rankedHints ?? []).map((move,i,all)=>{
+  const start = getCoord(move.from.file,move.from.rank);
   const { x,y } = getCoord(move.to.file,move.to.rank);
   const duplicate = all.slice(0,i).filter(other=>other.to.file===move.to.file&&other.to.rank===move.to.rank).length;
-  return { x:x+duplicate*12, y:y+duplicate*12, rank:i+1, move };
+  const distance = Math.hypot(x - start.x, y - start.y) || 1;
+  const dx = (x - start.x) / distance, dy = (y - start.y) / distance;
+  const inset = Math.min(distance * .42, pieceSize.value * (move.captured ? .50 : .37));
+  const x1 = start.x + dx * inset, y1 = start.y + dy * inset;
+  const x2 = x - dx * inset, y2 = y - dy * inset;
+  const bend = [0, 8, -8, 12][move.rank - 1] ?? 0;
+  const path = `M${x1},${y1} Q${(x1+x2)/2-dy*bend},${(y1+y2)/2+dx*bend} ${x2},${y2}`;
+  return { x:x+duplicate*12, y:y+duplicate*12, rank:move.rank, move, path, color:HINT_COLORS[move.rank-1] };
 }));
 
 // 十字星位花点固定视觉位置 (视觉第 2, 3, 6, 7 行)
@@ -663,8 +672,8 @@ onUnmounted(() => {
 }
 
 .ranked-hint-layer{position:absolute;inset:0;z-index:18;pointer-events:none}
-.ranked-hint{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;display:grid;place-items:center;border-radius:100%;border:1.5px solid #1d684d;background:#fffcf1;color:#194431;font-size:11px;font-weight:750;line-height:1;box-shadow:0 1px 4px #16291c40}
-.ranked-hint.first{color:#fff;background:#17654b;border-color:#fff4d8}
+.ranked-hint{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;display:grid;place-items:center;border-radius:100%;border:1.5px solid var(--hint-color);background:#fffcf1;color:var(--hint-color);font-size:11px;font-weight:750;line-height:1;box-shadow:0 1px 4px #16291c40}
+.ranked-hint.first{color:#fff;background:var(--hint-color);border-color:#fff4d8}
 
 /* 8. 合法走法落点提示层 (Move Hints) */
 .move-hint-layer {

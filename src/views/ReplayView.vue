@@ -9,8 +9,6 @@
         :last-move="replayStore.lastMove"
         :in-check-king-pos="replayStore.inCheckKingPos"
         :flipped="isFlipped"
-        :ai-arrow="gameStore.moveGuide"
-        :is-guide-arrow="!!gameStore.moveGuide"
         :ranked-hints="gameStore.moveGuideCandidates"
         @select="onSelectSquare"
         @move="onMakeMove"
@@ -55,7 +53,8 @@
         <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide(replayFen)">
           <Lightbulb :size="15" aria-hidden="true" />{{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
         </button>
-        <span v-if="gameStore.moveGuideEnabled" role="status">{{ gameStore.moveGuideStatus }}</span>
+        <span v-if="gameStore.moveGuideEnabled && !gameStore.moveGuideCandidates.length" role="status">{{ gameStore.moveGuideStatus }}</span>
+      <RankedGuideList :picks="gameStore.moveGuideCandidates" />
       </div>
         <PositionTrend :points="replayStore.replayTrend" :step="replayStore.isCurrentOnMainline ? replayStore.currentNode?.stepIndex ?? 0 : -1"
           :total="mainlineSteps" top-label="红方优" bottom-label="黑方优"
@@ -250,6 +249,7 @@
 </template>
 
 <script setup lang="ts">
+import RankedGuideList from '../components/chess/RankedGuideList.vue';
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { 
   ChevronLeft, 

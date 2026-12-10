@@ -34,6 +34,7 @@ pub struct EngineInfoPayload {
     pub seldepth: Option<u32>,
     pub score_cp: Option<i32>,
     pub score_mate: Option<i32>,
+    pub wdl: Option<[u16; 3]>,
     pub nodes: Option<u64>,
     pub nps: Option<u64>,
     pub time_ms: Option<u64>,
@@ -75,6 +76,7 @@ pub struct ActiveSearch {
     pub search_id: u64,
     pub is_ai_move: bool,
     pub aborted: bool,
+    pub ranked_guide: bool,
 }
 
 pub struct EngineState {
@@ -546,6 +548,11 @@ pub async fn start_engine_internal(
                             }
 
                             payload.search_id = active.search_id;
+                            if active.ranked_guide {
+                                // A candidate set must not lose a line to the live panel throttle.
+                                if !payload.pv.is_empty() { let _ = app_clone.emit("engine-info", payload); }
+                                continue;
+                            }
                             let line_num = payload.multipv.unwrap_or(1);
                             latest_info_by_pv.insert(line_num, payload.clone());
 
@@ -657,6 +664,7 @@ pub fn parse_info_line(line: &str) -> Option<EngineInfoPayload> {
     let mut multipv = None;
     let mut score_cp = None;
     let mut score_mate = None;
+    let mut wdl = None;
     let mut nodes: Option<u64> = None;
     let mut nps: Option<u64> = None;
     let mut time_ms = None;
@@ -696,6 +704,14 @@ pub fn parse_info_line(line: &str) -> Option<EngineInfoPayload> {
                         score_mate = Some(val);
                     }
                     i += 2;
+                }
+            }
+            "wdl" if i + 3 < tokens.len() => {
+                if let (Ok(w), Ok(d), Ok(l)) = (tokens[i + 1].parse::<u16>(), tokens[i + 2].parse::<u16>(), tokens[i + 3].parse::<u16>()) {
+                    if u32::from(w) + u32::from(d) + u32::from(l) == 1000 {
+                        wdl = Some([w, d, l]);
+                    }
+                    i += 3;
                 }
             }
             "nodes" => {
@@ -751,6 +767,7 @@ pub fn parse_info_line(line: &str) -> Option<EngineInfoPayload> {
         seldepth,
         score_cp,
         score_mate,
+        wdl: if tokens.iter().any(|t| matches!(*t, "lowerbound" | "upperbound")) { None } else { wdl },
         nodes,
         nps,
         time_ms,
@@ -901,14 +918,21 @@ pub async fn search_position_internal(
     // MultiPV for an on-board hint is scoped to this search and never
     // persisted. Subsequent match or analysis searches restore the setting.
     let multipv = state.options.iter().find(|option| option.name == "MultiPV").map(|option| {
-        let requested = if is_ai_move { None } else { multi_pv_override.map(|n| i64::from(n.clamp(1, 3))) }
+        let requested = if is_ai_move { None } else { multi_pv_override.map(|n| i64::from(n.clamp(1, 4))) }
             .or_else(|| state.current_options_map.get("MultiPV").and_then(|v| v.parse::<i64>().ok()))
             .unwrap_or(1);
         let lo = option.min.unwrap_or(1);
         let hi = option.max.unwrap_or(5).max(lo);
         requested.clamp(lo, hi)
     });
+    let wdl = state.options.iter().any(|opt| opt.name == "UCI_ShowWDL").then(|| {
+        let configured = state.current_options_map.get("UCI_ShowWDL").is_some_and(|value| value.eq_ignore_ascii_case("true"));
+        (!is_ai_move && multi_pv_override.is_some()) || configured
+    });
     let sin = state.stdin.as_mut().ok_or("引擎未就绪")?;
+    if let Some(show) = wdl {
+        sin.write_all(format!("setoption name UCI_ShowWDL value {show}\n").as_bytes()).await.map_err(|e| e.to_string())?;
+    }
     if let Some(count) = multipv {
         sin.write_all(format!("setoption name MultiPV value {}\n", count).as_bytes())
             .await
@@ -968,6 +992,7 @@ pub async fn search_position_internal(
         search_id,
         is_ai_move,
         aborted: false,
+        ranked_guide: !is_ai_move && multi_pv_override.is_some(),
     });
     let _ = state.phase_tx.send(SearchPhase::Searching);
 
@@ -1109,4 +1134,25 @@ pub async fn stop_engine_internal(shared: SharedEngine) -> Result<(), String> {
     state.stdin = None;
     state.stop_notify.notify_waiters();
     Ok(())
+}
+
+#[cfg(test)]
+mod guide_wdl_tests {
+    use super::parse_info_line;
+
+    #[test]
+    fn reads_wdl_only_from_an_exact_valid_line() {
+        let exact = "info depth 19 multipv 4 score cp 42 wdl 13 951 36 pv a0a1";
+        let info = parse_info_line(exact).unwrap();
+        assert_eq!(info.wdl, Some([13, 951, 36]));
+        assert_eq!(info.multipv, Some(4));
+        assert_eq!(info.pv, vec!["a0a1"]);
+        for line in [
+            exact.replace("cp 42", "cp 42 lowerbound"),
+            exact.replace("13 951 36", "13 951 0"),
+            exact.replace("13 951 36", "bad 951 36"),
+        ] {
+            assert_eq!(parse_info_line(&line).unwrap().wdl, None);
+        }
+    }
 }

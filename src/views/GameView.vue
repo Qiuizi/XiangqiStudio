@@ -6,7 +6,8 @@
         <Lightbulb :size="15" aria-hidden="true" />
         {{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
       </button>
-      <p v-if="gameStore.moveGuideEnabled" role="status">{{ gameStore.moveGuideStatus }}</p>
+      <p v-if="gameStore.moveGuideEnabled && !gameStore.moveGuideCandidates.length" role="status">{{ gameStore.moveGuideStatus }}</p>
+      <RankedGuideList :picks="gameStore.moveGuideCandidates" />
     </div>
 
     <PositionTrend class="xiangqi-trend" :points="gameStore.trendPoints"
@@ -46,9 +47,8 @@
           :last-move="previewStep===null ? gameStore.lastMove : (gameStore.history[previewStep-1]??null)"
           :in-check-king-pos="previewBoard ? null : gameStore.inCheckKingPos"
           :flipped="gameStore.flipped"
-          :ai-arrow="gameStore.moveGuideEnabled ? gameStore.moveGuide : (previewBoard ? null : analysisArrow)"
+          :ai-arrow="gameStore.moveGuideEnabled || previewBoard ? null : analysisArrow"
           :ranked-hints="gameStore.moveGuideCandidates"
-          :is-guide-arrow="!!gameStore.moveGuide"
           @select="onSelectSquare"
           @move="onMakeMove"
         />
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import RankedGuideList from '../components/chess/RankedGuideList.vue';
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { ChevronLeft, ChevronRight, Lightbulb } from 'lucide-vue-next';
 import { useGameStore } from '../stores/gameStore';
