@@ -67,14 +67,15 @@ describe('Xiangqi engine-backed hints', () => {
     game.toggleMoveGuide();
     expect(game.moveGuide).toBeNull();
     expect(game.moveGuideStatus).toMatch(/正在计算/);
-    await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: false, multiPvOverride: 3 }));
+    await vi.waitFor(() => expect(latestNativeSearch()).toMatchObject({ searchType: 'nodes', limitValue: 42000, isAiMove: false, multiPvOverride: 4 }));
     const fen = game.currentFen;
     const searchId=latestNativeSearch().searchId;
-    for (const [rank,pv] of [[1,'h2e2'],[2,'b2e2'],[3,'b0c2']]) {
-      emit('engine-info',{search_id:searchId,multipv:rank,pv:[pv],depth:9});
+    for (const [rank,pv] of [[1,'h2e2'],[2,'b2e2'],[3,'b0c2'],[4,'h0g2']] as const) {
+      emit('engine-info',{search_id:searchId,multipv:rank,pv:[pv],depth:9,wdl:[rank*10,900,100-rank*10]});
     }
     emit('engine-bestmove', { search_id: searchId, is_ai_move: false, bestmove: 'h2e2' });
-    expect(game.moveGuideCandidates.map(move=>move.uci)).toEqual(['h2e2','b2e2','b0c2']);
+    expect(game.moveGuideCandidates.map(move=>move.uci)).toEqual(['h2e2','b2e2','b0c2','h0g2']);
+    expect(game.moveGuideCandidates.map(move=>move.winPercent)).toEqual([1,2,3,4]);
     expect(game.moveGuide?.uci).toBe('h2e2');
     expect(game.moveGuideStatus).toContain('Pikafish 2026-09-06');
     expect(game.currentFen).toBe(fen);
@@ -155,7 +156,7 @@ describe('Xiangqi engine-backed hints', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('uses the same browser worker for hint and opponent, requesting three lines only for hints and rejecting stale replies', async () => {
+  it('uses the same browser worker for hint and opponent, requesting four lines only for hints and rejecting stale replies', async () => {
     let worker: FakeWorker;
     class FakeWorker {
       request!: LocalAnalysisRequest;
@@ -185,7 +186,7 @@ describe('Xiangqi engine-backed hints', () => {
     game.makeUserMove({ file: 7, rank: 2 }, { file: 4, rank: 2 });
     const opponent = worker!;
     expect(opponent.url.pathname).toBe(stale.url.pathname);
-    expect(stale.request.options.multiPv).toBe(3);
+    expect(stale.request.options.multiPv).toBe(4);
     expect(opponent.request.options.multiPv).toBe(1);
     expect(stale.terminate).toHaveBeenCalled();
     stale.reply('done', expected);

@@ -175,7 +175,7 @@ async fn prepare<R: AsyncBufRead + Unpin>(
     let hash = set_value("Hash", hash, options.hash_mb, 256)?;
     let multi_pv = set_value("MultiPV", multi_pv, options.multi_pv.map(u32::from), 1)?;
     send(input, &format!(
-        "setoption name Threads value {threads}\nsetoption name Hash value {hash}\nsetoption name MultiPV value {multi_pv}\nsetoption name UCI_LimitStrength value false\nsetoption name Skill Level value 20\nisready\n"
+        "setoption name Threads value {threads}\nsetoption name Hash value {hash}\nsetoption name MultiPV value {multi_pv}\nsetoption name UCI_LimitStrength value false\nsetoption name Skill Level value 20\nsetoption name UCI_ShowWDL value true\nisready\n"
     )).await?;
     loop {
         let text = line(lines).await?;

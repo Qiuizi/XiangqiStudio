@@ -13,6 +13,7 @@ export interface AnalysisLine {
   rank: number;
   score: { kind: 'cp' | 'mate'; value: number };
   moves: string[];
+  wdl?: readonly [number, number, number];
 }
 export interface StockfishResult {
   bestMove: string | null;
@@ -31,6 +32,7 @@ export function parseUciAnalysis(line: string): AnalysisLine | null {
   const depth = /\bdepth (\d+)\b/.exec(line);
   const rank = /\bmultipv (\d+)\b/.exec(line);
   const score = /\bscore (cp|mate) (-?\d+)\b/.exec(line);
+  const wdl = /\bwdl (\d+) (\d+) (\d+)\b/.exec(line);
   const pvIndex = line.indexOf(' pv ');
   if (!depth || !score || pvIndex === -1 || /\b(?:lowerbound|upperbound)\b/.test(line)) return null;
   const moves = line.slice(pvIndex + 4).trim().split(/\s+/);
@@ -39,6 +41,7 @@ export function parseUciAnalysis(line: string): AnalysisLine | null {
     depth: Number(depth[1]), rank: rank ? Number(rank[1]) : 1,
     score: { kind: score[1] === 'mate' ? 'mate' : 'cp', value: Number(score[2]) },
     moves,
+    ...(wdl ? { wdl: [Number(wdl[1]), Number(wdl[2]), Number(wdl[3])] as const } : {}),
   };
 }
 
@@ -69,7 +72,7 @@ export function searchStockfish(options: SearchOptions): Promise<StockfishResult
     try { worker = new Worker(workerUrl, { name: 'Stockfish 19 Lite' }); }
     catch { reject(new Error('此浏览器不能启动 Stockfish，请升级浏览器或切换桌面端。')); return; }
     const time = Math.round(Math.min(5000, Math.max(150, options.ms)));
-    const multiPv = Math.round(Math.min(3, Math.max(1, options.variationCount ?? 1)));
+    const multiPv = Math.round(Math.min(4, Math.max(1, options.variationCount ?? 1)));
     let phase: 'uci' | 'ready' | 'search' | 'end' = 'uci';
     let timeout: number;
     const byDepth = new Map<number, Map<number, AnalysisLine>>();
@@ -99,6 +102,7 @@ export function searchStockfish(options: SearchOptions): Promise<StockfishResult
         if (phase === 'uci' && line === 'uciok') {
           phase = 'ready';
           worker.postMessage('setoption name Hash value 16');
+          worker.postMessage('setoption name UCI_ShowWDL value true');
           worker.postMessage(`setoption name MultiPV value ${multiPv}`);
           if (options.skill !== undefined) {
             worker.postMessage(`setoption name Skill Level value ${Math.round(Math.min(20, Math.max(0, options.skill)))}`);

@@ -21,12 +21,12 @@ async function run() {
       await page.getByRole('button', {name: '人机对弈（内置）', exact: true}).click();
       await page.getByRole('button', {name: '确定开始', exact: true}).click();
       const guide = page.locator('[data-move-guide="local"]');
-      const status = page.getByRole('status').filter({ hasText: '浏览器内置分析推荐' });
       const toggle = page.getByRole('button', { name: 'AI 提示', exact: true });
       await toggle.click();
       await guide.waitFor();
-      assert.equal(await stage.locator('[data-ai-hint-rank]').count(),3);
-      assert.match(await status.innerText(), /浏览器内置分析推荐：.+/);
+      assert.equal(await stage.locator('[data-ai-hint-rank]').count(),4);
+      assert.equal(await stage.locator('[data-xiangqi-hint-line] path[marker-end]').count(),4);
+      assert.deepEqual(await page.locator('.guide-pick .hint-win').allTextContents(),Array(4).fill('胜率 —'));
       assert.equal(await page.getByText('第 1 回合', {exact:true}).count(), 1, 'a hint did not play the move');
       if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `xiangqi-ai-hint-${width}.png`) });
 
@@ -41,17 +41,17 @@ async function run() {
       assert.equal(workerUrls[0], workerUrls[1], 'hint and actual opponent use the same Worker bundle');
 
       await guide.waitFor();
-      assert.equal(await stage.locator('[data-ai-hint-rank]').count(),3, 'hint automatically refreshed after the opponent played');
+      assert.equal(await stage.locator('[data-ai-hint-rank]').count(),4, 'hint automatically refreshed after the opponent played');
       await page.getByRole('button', { name: '隐藏提示', exact: true }).click();
       assert.equal(await guide.count(), 0);
       await page.getByRole('button',{name:'复盘',exact:true}).click();
       const review=page.locator('.replay-view-container');
       await review.getByRole('button',{name:'起点',exact:true}).click();
       await review.getByRole('button',{name:'AI 提示',exact:true}).click();
-      await review.locator('[data-ai-hint-rank="3"]').waitFor();
+      await review.locator('[data-ai-hint-rank="4"]').waitFor();
       assert.equal(await review.locator('.step-num-badge').textContent().then(s=>s.trim()),'第 0 步');
       await review.getByRole('button',{name:'下一步',exact:true}).click();
-      await review.locator('[data-ai-hint-rank="3"]').waitFor();
+      await review.locator('[data-ai-hint-rank="4"]').waitFor();
       assert.equal(await review.locator('.step-num-badge').textContent().then(s=>s.trim()),'第 1 步');
       assert.deepEqual(errors, []);
       console.log(`${width}px browser: real Worker hint, correct label, no automatic move, position change and hiding passed`);

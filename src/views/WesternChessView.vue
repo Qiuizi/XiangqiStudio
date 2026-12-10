@@ -13,8 +13,8 @@
         <ol v-if="visibleHints.length" class="hint-picks" role="list" aria-label="AI 推荐走法">
           <li v-for="pick in visibleHints" :key="pick.uci">
             <button type="button" class="hint-pick" :data-hint-pick="pick.uci"
-              :aria-pressed="pinnedHint === pick.uci"
-              :aria-label="`第 ${pick.rank} 选：${westernHintDescription(pick)}（只显示箭头）`"
+              :aria-pressed="pinnedHint === pick.uci" :style="{ '--hint-color': HINT_COLORS[pick.rank-1] }"
+              :aria-label="`第 ${pick.rank} 选：${westernHintDescription(pick)}，${formatHintWin(pick.winPercent)}（高亮箭头）`"
               :title="`${westernHintDescription(pick)} · ${pick.san}`"
               @mouseenter="hoveredHint = pick.uci" @mouseleave="hoveredHint = null"
               @focus="hoveredHint = pick.uci" @blur="hoveredHint = null"
@@ -24,6 +24,7 @@
                 <span class="hint-piece">{{ pick.color === 'w' ? '白' : '黑' }}{{ PIECE_LABELS[pick.piece] }}</span>
                 <span class="hint-coordinates">{{ pick.from }} <span aria-hidden="true">→</span><span class="hint-visually-hidden">到</span> {{ pick.to }}</span>
                 <small v-if="pick.detail">{{ pick.detail }}</small>
+                <small class="hint-win" title="引擎估算的当前执棋方胜率，不含和棋">{{ formatHintWin(pick.winPercent) }}</small>
               </span>
             </button>
           </li>
@@ -57,7 +58,7 @@
           </div>
           <svg v-if="shownArrows.length" class="hint-arrows" viewBox="0 0 8 8" aria-hidden="true">
             <defs>
-              <marker v-for="rank in [1,2,3]" :id="hintMarkerId + rank" :key="rank"
+              <marker v-for="rank in HINT_RANKS" :id="hintMarkerId + rank" :key="rank"
                 viewBox="0 0 10 10" refX="8" refY="5" markerWidth=".28" markerHeight=".28"
                 markerUnits="userSpaceOnUse" orient="auto" overflow="visible">
                 <path d="M0 0L9 5L0 10Z" :class="`arrow-head rank-${rank}`" />
@@ -67,8 +68,8 @@
               :class="[`rank-${pick.rank}`, { emphasized: activeHint === pick.uci }]"
               :data-hint-line="pick.uci" :data-from="pick.from" :data-to="pick.to">
               <circle :cx="pick.geometry.from.x" :cy="pick.geometry.from.y" r=".41" class="hint-origin" />
-              <line :x1="pick.geometry.x1" :y1="pick.geometry.y1" :x2="pick.geometry.x2" :y2="pick.geometry.y2" class="arrow-halo" />
-              <line :x1="pick.geometry.x1" :y1="pick.geometry.y1" :x2="pick.geometry.x2" :y2="pick.geometry.y2"
+              <path :d="pick.path" class="arrow-halo" />
+              <path :d="pick.path"
                 class="arrow-shaft" :marker-end="`url(#${hintMarkerId}${pick.rank})`" />
             </g>
           </svg>
@@ -187,6 +188,7 @@
 </template>
 
 <script setup lang="ts">
+import { HINT_COLORS, HINT_RANKS, formatHintWin } from '../core/hintOutcomes';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, useId, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
 import { storeToRefs } from 'pinia';
@@ -200,7 +202,7 @@ import { cancelNativeStockfish, finishNativeStockfish, newStockfishLineBatch, ne
 import PositionTrend from '../components/chess/PositionTrend.vue';
 import PieceIcon from '../components/westernChess/PieceIcon.vue';
 import { requestEngineSettings, useWesternEngineSettings } from '../stores/gameEnginePreferences';
-import { rankedWesternHints, westernHintArrow, westernHintDescription, type WesternHint } from '../core/westernChess/rankedHints';
+import { sharesWesternHintRay, rankedWesternHints, westernHintArrow, westernHintDescription, type WesternHint } from '../core/westernChess/rankedHints';
 
 const desktop = isTauri();
 const game = shallowRef(new Chess());
@@ -627,17 +629,16 @@ const hintMarkerId = `${useId()}-western-hint-`;
 const hoveredHint = ref<string | null>(null);
 const pinnedHint = ref<string | null>(null);
 const activeHint = computed(() => hoveredHint.value ?? pinnedHint.value);
-const shownArrows = computed(() => {
-  const focus = visibleHints.value.find(pick => pick.uci === activeHint.value);
-  const picks = focus ? [focus] : visibleHints.value;
-  const routes = new Set<string>();
-  return picks.filter(pick => {
-    const route = pick.from + pick.to;
-    if (routes.has(route)) return false; // Promotions can share the same arrow, not the same text.
-    routes.add(route);
-    return true;
-  }).map(pick => ({ ...pick, geometry: westernHintArrow(pick, flipped.value) })).reverse();
-});
+const shownArrows = computed(() => visibleHints.value.map(pick => {
+  const geometry = westernHintArrow(pick, flipped.value);
+  const siblings = visibleHints.value.filter(other => sharesWesternHintRay(other, pick));
+  const bend = (siblings.findIndex(other => other.uci === pick.uci) - (siblings.length - 1) / 2) * .30;
+  const { x1, y1, x2, y2 } = geometry;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = -(y2-y1)/len, ny = (x2-x1)/len;
+  const path = `M${x1+nx*bend*.20},${y1+ny*bend*.20} Q${(x1+x2)/2+nx*bend},${(y1+y2)/2+ny*bend} ${x2+nx*bend*.50},${y2+ny*bend*.50}`;
+  return { ...pick, geometry, path };
+}).reverse().sort((a, b) => Number(a.uci === activeHint.value) - Number(b.uci === activeHint.value)));
 function toggleHintArrow(uci: string) {
   if (pinnedHint.value === uci) {
     pinnedHint.value = null;
@@ -682,7 +683,7 @@ async function searchHints() {
   const at = hintPosition.value;
   if (!at || !hintsOn.value || busy.value || analyzing.value || pendingPromotion.value ||
       (previewStep.value === null && over.value) || (usingNativeAnalysis.value && !executable.value)) return;
-  const count = Math.min(3, new Chess(at.fen).moves().length);
+  const count = Math.min(HINT_RANKS.length, new Chess(at.fen).moves().length);
   if (!count) { hintError.value = '这个局面没有合法走法'; return; }
   cancelLive();
   const controller = new AbortController();
@@ -852,7 +853,7 @@ function downloadPgn() {
   border-radius: 8px; padding: 5px 7px; text-align:left; cursor:pointer; }
 .hint-pick:is(:hover, :focus-visible, [aria-pressed=true]) { background:#e9f2eb; border-color:#739a87; }
 .hint-pick strong { flex:none; display:grid; place-items:center; width:17px; height:17px; border-radius:50%;
-  font:700 11px/1 var(--ui-font); background:#e4efe7; color:#17624d; }
+  font:700 11px/1 var(--ui-font); background:var(--hint-color); color:#fff; }
 .hint-route-copy { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 5px; font-size:12px; line-height:1.2; }
 .hint-piece,.hint-coordinates { white-space:nowrap; }
 .hint-piece { font-weight:650; }
@@ -864,8 +865,10 @@ function downloadPgn() {
 .hint-arrow.rank-1,.arrow-head.rank-1 { --path-color:#14654d; opacity:1; }
 .hint-arrow.rank-2,.arrow-head.rank-2 { --path-color:#315e88; }
 .hint-arrow.rank-3,.arrow-head.rank-3 { --path-color:#744d82; }
+.hint-arrow.rank-4,.arrow-head.rank-4 { --path-color:#8a4a1d; }
 .hint-arrow.emphasized { opacity:1; }
-.arrow-halo,.arrow-shaft { stroke-linecap:round; }
+.hint-pick .hint-win { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.arrow-halo,.arrow-shaft { fill:none; stroke-linecap:round; }
 .arrow-halo { stroke:#fffaea; stroke-width:.121; }
 .arrow-shaft { stroke:var(--path-color); stroke-width:.073; }
 .arrow-head { fill:var(--path-color,#265c4d); stroke:#fffaea; stroke-width:.9; stroke-linejoin:round; paint-order:stroke fill; }
