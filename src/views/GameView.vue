@@ -2,6 +2,7 @@
   <div class="game-view-container" :class="{ 'left-collapsed': isLeftCollapsed, 'right-collapsed': isRightCollapsed }">
     <header class="xiangqi-title"><h1>中国象棋</h1></header>
     <div class="move-guide">
+      <ReviewBranchButton :source="reviewSource" :flipped="gameStore.flipped" />
       <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="toggleAiHints">
         <Lightbulb :size="15" aria-hidden="true" />
         {{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
@@ -75,6 +76,9 @@
 </template>
 
 <script setup lang="ts">
+import ReviewBranchButton from '../components/layout/ReviewBranchButton.vue';
+import type { ReviewSource } from '../core/reviewBranches';
+
 import { isTauri } from '@tauri-apps/api/core';
 import { requestEngineSettings } from '../stores/gameEnginePreferences';
 import RankedGuideList from '../components/chess/RankedGuideList.vue';
@@ -99,6 +103,9 @@ const isLeftCollapsed = ref(false);
 const isRightCollapsed = ref(false);
 const previewStep=ref<number|null>(null);
 const previewFen=computed(()=>previewStep.value===null ? null : gameStore.trendFrames[previewStep.value] ?? null);
+const reviewSource=computed<ReviewSource>(()=>{const ply=previewStep.value??gameStore.history.length;
+  return {game:'xiangqi',fen:previewFen.value??gameStore.currentFen,ply,following:gameStore.history.slice(ply).map(m=>m.uci)};
+});
 const previewBoard=computed(()=>previewFen.value ? new XiangqiBoard(previewFen.value) : null);
 watch(previewFen,gameStore.setMoveGuidePosition);
 function showTrendStep(step:number){

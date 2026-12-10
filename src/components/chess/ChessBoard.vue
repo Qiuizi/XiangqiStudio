@@ -520,7 +520,8 @@ let rAF: number | null = null;
 function updateDimensions() {
   if (!shellRef.value) return;
   // 查找承载棋盘的外层中心容器（.column-center、.replay-board-area、.study-board-area 或其父级容器）
-  const host = (shellRef.value.closest('.column-center') 
+  const host = (shellRef.value.closest('.xiangqi-trial')
+    || shellRef.value.closest('.column-center')
     || shellRef.value.closest('.replay-board-area')
     || shellRef.value.closest('.study-board-area')
     || shellRef.value.parentElement?.parentElement 
@@ -528,6 +529,10 @@ function updateDimensions() {
   if (!host) return;
 
   const hostW = host.clientWidth;
+  if (host.classList.contains('xiangqi-trial')) {
+    if (hostW > 10) stageWidth.value = hostW - 10; // 5px frame on each side
+    return;
+  }
   const hostH = host.clientHeight;
 
   // 扣除空间说明：
@@ -558,7 +563,8 @@ function onResizeNotify() {
 
 onMounted(() => {
   updateDimensions();
-  const host = (shellRef.value?.closest('.column-center') 
+  const host = (shellRef.value?.closest('.xiangqi-trial')
+    || shellRef.value?.closest('.column-center')
     || shellRef.value?.closest('.replay-board-area')
     || shellRef.value?.closest('.study-board-area')
     || shellRef.value?.parentElement?.parentElement 

@@ -7,6 +7,7 @@
           <button class="text-btn" type="button" @click="previewStep = null">返回当前对局</button>
         </div>
         <section class="board-hints" aria-label="棋盘提示">
+          <ReviewBranchButton :source="reviewSource" :flipped="flipped" />
           <button type="button" class="text-btn ai-hint-toggle" :aria-pressed="hintsOn" @click="hintsOn = !hintsOn">AI 提示</button>
           <span v-if="hintsOn" class="hint-status" role="status">{{ hintStatus }}</span>
         </section>
@@ -188,6 +189,9 @@
 </template>
 
 <script setup lang="ts">
+import ReviewBranchButton from '../components/layout/ReviewBranchButton.vue';
+import type { ReviewSource } from '../core/reviewBranches';
+
 import { HINT_COLORS, HINT_RANKS, formatHintWin } from '../core/hintOutcomes';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, useId, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
@@ -332,6 +336,9 @@ function stepLabel(step: number): string { return step === 0 ? (imageStartFen.va
 function fenAtStep(step: number): string | undefined {
   return step === 0 ? (fullHistory.value[0]?.before ?? game.value.fen()) : fullHistory.value[step-1]?.after;
 }
+const reviewSource=computed<ReviewSource>(()=>{const ply=previewStep.value??fullHistory.value.length;
+  return {game:'westernChess',fen:fenAtStep(ply)??game.value.fen(),ply,following:fullHistory.value.slice(ply).map(m=>m.lan)};
+});
 function snapshot(): Snapshot {
   return { step:history.value.length, fen:game.value.fen(), side:game.value.turn() };
 }

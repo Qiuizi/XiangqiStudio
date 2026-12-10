@@ -50,6 +50,7 @@
 
 
         <div class="replay-hints">
+        <ReviewBranchButton :source="reviewSource" :flipped="isFlipped" />
         <button type="button" :aria-pressed="gameStore.moveGuideEnabled" @click="gameStore.toggleMoveGuide(replayFen)">
           <Lightbulb :size="15" aria-hidden="true" />{{ gameStore.moveGuideEnabled ? '隐藏提示' : 'AI 提示' }}
         </button>
@@ -249,6 +250,9 @@
 </template>
 
 <script setup lang="ts">
+import ReviewBranchButton from '../components/layout/ReviewBranchButton.vue';
+import type { ReviewSource } from '../core/reviewBranches';
+
 import RankedGuideList from '../components/chess/RankedGuideList.vue';
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { 
@@ -273,6 +277,14 @@ import type { Position } from '../core/chess/types';
 
 const gameStore = useGameStore();
 const replayStore = useReplayStore();
+const reviewSource=computed<ReviewSource>(()=>{
+  const node=replayStore.currentNode,following:string[]=[];
+  if(replayStore.isCurrentOnMainline){
+    let next=node?.childrenIds[0];
+    while(next&&following.length<512){const turn=replayStore.treeNodes[next];if(!turn?.move)break;following.push(turn.move.uci);next=turn.childrenIds[0];}
+  }
+  return {game:'xiangqi',fen:node?.fen??replayStore.board.getFen(),ply:node?.stepIndex??0,following};
+});
 const replayFen = computed(()=>replayStore.currentNode?.fen ?? null);
 watch(replayFen,gameStore.setMoveGuidePosition);
 onMounted(()=>gameStore.activateMoveGuide(replayFen.value));
