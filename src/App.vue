@@ -37,7 +37,8 @@
         @change-view="onHeaderChangeView"
       />
       <KeepAlive>
-        <StoneGameView v-if="currentView === 'gomoku' || currentView === 'go'" :key="currentView" :kind="currentView" />
+        <ReversiView v-if="currentView === 'reversi'" />
+        <StoneGameView v-else-if="currentView === 'gomoku' || currentView === 'go'" :key="currentView" :kind="currentView" />
       </KeepAlive>
     </main>
   </div>
@@ -56,10 +57,11 @@ const WesternChessView = defineAsyncComponent(() => import('./views/WesternChess
 const ReplayView = defineAsyncComponent(() => import('./views/ReplayView.vue'));
 const StudyView = defineAsyncComponent(() => import('./views/StudyView.vue'));
 
+const ReversiView = defineAsyncComponent(() => import('./views/ReversiView.vue'));
 const StoneGameView = defineAsyncComponent(() => import('./views/StoneGameView.vue'));
 
 const entry = new URLSearchParams(window.location.search).get('game');
-const directViews = new Map<string, AppView>([['xiangqi','game'],['chess','westernChess'],['gomoku','gomoku'],['go','go']]);
+const directViews = new Map<string, AppView>([['xiangqi','game'],['chess','westernChess'],['gomoku','gomoku'],['go','go'],['reversi','reversi'],['othello','reversi']]);
 const currentView = ref<AppView>(directViews.get(entry ?? '') ?? 'lobby');
 const xiangqiModes = [
   { id: 'game', label: '对战' },

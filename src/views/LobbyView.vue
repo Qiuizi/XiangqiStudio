@@ -22,7 +22,7 @@ defineEmits<{ 'select-view': [view: AppView] }>();
 .lobby { flex: 1; min-width: 0; overflow: auto; }
 .folio { max-width: 1120px; margin: auto; padding: clamp(35px, 8vh, 86px) 24px 36px; }
 h1 { font: 650 clamp(38px, 6vw, 66px)/1.08 var(--ui-font); letter-spacing: -.04em; margin: 0 0 28px; }
-.rooms { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); column-gap: 16px; row-gap: 18px; }
+.rooms { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); column-gap: 16px; row-gap: 18px; }
 .room { padding: 0; min-width: 0; border: 0; border-radius: 2px; color: var(--paper-ink);
   cursor: pointer; background: transparent; text-align: left; }
 .board-preview { background: #e7ebe1; transition: background-color .18s ease; }

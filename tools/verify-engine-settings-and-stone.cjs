@@ -8,7 +8,7 @@ for(const [width,height] of [[1360,900],[390,844],[320,650]]){
  const gear=page.getByRole('button',{name:'设置',exact:true});
  await gear.click();const dialog=page.getByRole('dialog',{name:'设置',exact:true});await dialog.waitFor();
  assert(await dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth&&r.y>=0&&r.bottom<=innerHeight;}));
- assert.equal(await dialog.getByRole('listitem').count(),4);
+ assert.equal(await dialog.getByRole('listitem').count(),5);
  const audio=dialog.getByRole('checkbox',{name:'落子和对局音效'});await audio.uncheck();
  assert.equal(await page.evaluate(()=>localStorage.getItem('xiangqistudio.sound.muted')),'1');
  if(process.env.SCREENSHOT_DIR&&width===390)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/手机设置.png'});

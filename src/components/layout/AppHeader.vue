@@ -70,7 +70,7 @@ function navigateFromSettings(view:AppView){showWorkspace.value=false;emit('chan
   .app-header { grid-template-columns: 1fr auto; padding: 0 16px; gap: 0 8px; }
   .brand { min-height: 54px; }
   .toolbar { grid-column: 2; grid-row: 1; }
-  .game-tabs { grid-column: 1/-1; grid-row: 2; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; }
+  .game-tabs { grid-column: 1/-1; grid-row: 2; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; }
   .game-tabs button { min-height: 42px; }
   .game-tabs button[aria-current="page"]::after { left: 10%; right: 10%; }
 }

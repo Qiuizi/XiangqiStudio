@@ -9,7 +9,7 @@ for(const [width,height] of [[1360,900],[390,844],[320,740]]){
   await p.goto(base+'play/');await p.getByRole('heading',{name:'棋馆',exact:true}).waitFor();
   await p.evaluate(()=>document.fonts.ready);
   const nav=p.getByRole('navigation',{name:'棋种',exact:true});
-  assert.deepEqual(await nav.getByRole('button').allTextContents().then(a=>a.map(x=>x.trim())),['中国象棋','国际象棋','五子棋','围棋']);
+  assert.deepEqual(await nav.getByRole('button').allTextContents().then(a=>a.map(x=>x.trim())),['中国象棋','国际象棋','五子棋','围棋','黑白棋']);
   assert.equal(await p.getByText(/XIANGQI STUDIO|展开一局|STANDARD CHESS|宣纸棋馆 \/|进取如火/).count(),0);
   const logo=p.getByRole('button',{name:'返回棋类大厅'}).locator('img');
   assert(await logo.evaluate(e=>e.complete&&e.naturalWidth>0));
