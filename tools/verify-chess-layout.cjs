@@ -15,7 +15,7 @@ if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
       const errors=[]; p.on('pageerror',e=>errors.push(e.message));
       await p.goto(url);
       const nav=p.getByRole('navigation',{name:'棋种',exact:true});
-      assert.deepEqual(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.includes('中国象棋')?'中国象棋':x.includes('国际象棋')?'国际象棋':x)),['中国象棋','国际象棋','五子棋','围棋']);
+      assert.deepEqual(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.includes('中国象棋')?'中国象棋':x.includes('国际象棋')?'国际象棋':x)),['中国象棋','国际象棋','五子棋','围棋','黑白棋']);
       await nav.getByRole('button',{name:'国际象棋'}).click();
       await p.getByRole('heading',{name:'国际象棋'}).waitFor();
       assert.equal(await p.getByRole('navigation',{name:'中国象棋模式',exact:true}).count(),0);

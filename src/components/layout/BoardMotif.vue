@@ -19,6 +19,12 @@
       <circle v-for="i in 5" :key="i" :cx="(2+i)*80/14" :cy="(3+i)*80/14" r="3.8" class="deep"/>
       <circle cx="40" cy="28.57" r="3.8" class="ivory"/><circle cx="57.14" cy="40" r="3.8" class="ivory"/>
     </g>
+    <g v-else-if="kind === 'reversi'" transform="translate(52 16)">
+      <rect x="-3" y="-3" width="86" height="86" rx="4" class="reversi-outer"/>
+      <path :d="rules(9,10)" fill="none" class="reversi-grid"/>
+      <circle cx="35" cy="35" r="4" class="ivory"/><circle cx="45" cy="45" r="4" class="ivory"/>
+      <circle cx="45" cy="35" r="4" class="reversi-dark"/><circle cx="35" cy="45" r="4" class="reversi-dark"/>
+    </g>
     <g v-else transform="translate(52 16)">
       <path :d="rules(9,10)" fill="none" class="ruling"/>
       <circle v-for="pair in [[20,20],[60,20],[40,40],[20,60],[60,60]]" :key="pair.join(',')" :cx="pair[0]" :cy="pair[1]" r="1.6" class="deep"/>
@@ -45,4 +51,7 @@ function tilePath(row:number) {
 .ivory { stroke:#4e5b50; stroke-width:.7; }
 .deep { fill:#334d40; }
 .rust { fill:#9b4f40; }
+.reversi-outer { fill:#356a57; }
+.reversi-grid { stroke:#122f24; stroke-width:.7; }
+.reversi-dark { fill:#17231e; stroke:#0e1512; stroke-width:.5; }
 </style>
