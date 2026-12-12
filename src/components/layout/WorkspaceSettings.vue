@@ -9,7 +9,7 @@
         <h3 id="workspace-engine-title">棋类引擎</h3>
         <div class="game-list" role="group" aria-label="选择棋种">
           <button v-for="row in gameEntries" :key="row.view" type="button"
-            :aria-pressed="row.view === selected" @click="selectEngine(row.view)">{{ row.name }}</button>
+            :aria-pressed="row.view === selected" @click="selectEngine(row.view)"><GameMark :kind="row.view"/>{{ row.name }}</button>
         </div>
         <label class="setting-line"><span>落子和对局音效</span><input type="checkbox" :checked="!muted" @change="setAudio"/></label>
       </aside>
@@ -134,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+import GameMark from './GameMark.vue';
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { X, ArrowUpRight } from 'lucide-vue-next';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -297,4 +298,11 @@ onBeforeUnmount(()=>dialog.value?.close());
   .engine-heading h3{font-size:23px}
 }
 @media(max-width:370px){.setting-group{padding:9px 9px 11px}.pair{grid-template-columns:minmax(0,1fr);gap:9px}}
+
+.game-list button{display:flex;align-items:center;gap:10px;min-height:43px;border-radius:9px}
+.game-list button svg{width:21px;height:21px}
+@media(max-width:690px){
+ .game-list button{display:grid;justify-items:center;gap:4px;padding:5px 1px}
+ .game-list button svg{width:18px;height:18px}
+}
 </style>

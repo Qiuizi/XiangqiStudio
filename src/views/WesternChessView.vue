@@ -1,35 +1,12 @@
 <template>
-  <section class="western-view">
-    <div class="workspace">
-      <div ref="boardArea" class="board-area">
-        <div v-if="previewStep !== null" class="trend-preview-banner">
-          <span role="status">{{ stepLabel(previewStep) }} · 只读回看</span>
-          <button class="text-btn" type="button" @click="previewStep = null">返回当前对局</button>
-        </div>
-        <section class="board-hints" aria-label="棋盘提示">
-          <ReviewBranchButton :source="reviewSource" :flipped="flipped" />
-          <button type="button" class="text-btn ai-hint-toggle" :aria-pressed="hintsOn" @click="hintsOn = !hintsOn">AI 提示</button>
-          <span v-if="hintsOn" class="hint-status" role="status">{{ hintStatus }}</span>
-        </section>
-        <ol v-if="visibleHints.length" class="hint-picks" role="list" aria-label="AI 推荐走法">
-          <li v-for="pick in visibleHints" :key="pick.uci">
-            <button type="button" class="hint-pick" :data-hint-pick="pick.uci"
-              :aria-pressed="pinnedHint === pick.uci" :style="{ '--hint-color': HINT_COLORS[pick.rank-1] }"
-              :aria-label="`第 ${pick.rank} 选：${westernHintDescription(pick)}，${formatHintWin(pick.winPercent)}（高亮箭头）`"
-              :title="`${westernHintDescription(pick)} · ${pick.san}`"
-              @mouseenter="hoveredHint = pick.uci" @mouseleave="hoveredHint = null"
-              @focus="hoveredHint = pick.uci" @blur="hoveredHint = null"
-              @click="toggleHintArrow(pick.uci)">
-              <strong>{{ pick.rank }}</strong>
-              <span class="hint-route-copy">
-                <span class="hint-piece">{{ pick.color === 'w' ? '白' : '黑' }}{{ PIECE_LABELS[pick.piece] }}</span>
-                <span class="hint-coordinates">{{ pick.from }} <span aria-hidden="true">→</span><span class="hint-visually-hidden">到</span> {{ pick.to }}</span>
-                <small v-if="pick.detail">{{ pick.detail }}</small>
-                <small class="hint-win" title="引擎估算的当前执棋方胜率，不含和棋">{{ formatHintWin(pick.winPercent) }}</small>
-              </span>
-            </button>
-          </li>
-        </ol>
+  <section class="western-view studio-game">
+    <BoardRoom title="国际象棋" :status="status" :step="previewStep ?? history.length" :total="history.length" @select="previewAt">
+      <template #tools>
+        <button v-if="previewStep!==null" type="button" class="return-live" @click="previewAt(history.length)">返回对局</button>
+        <ReviewBranchButton :source="reviewSource" :flipped="flipped"/>
+        <button type="button" class="ai-hint-toggle" :aria-pressed="hintsOn" @click="hintsOn=!hintsOn"><HintIcon :size="15"/>AI 提示</button>
+      </template>
+      <div ref="boardArea" class="studio-western-board">
         <div ref="boardEl" class="chessboard" role="group" aria-label="国际象棋棋盘">
           <div class="board-grid">
             <button
@@ -75,32 +52,11 @@
             </g>
           </svg>
         </div>
-        <button v-if="(hintsOn || nativeEngine) && usingNativeAnalysis && !executable" type="button" class="text-btn hint-setup"
-          @click="requestEngineSettings('westernChess')">打开引擎设置</button>
       </div>
-
-      <aside class="chess-panel">
-        <header class="western-header">
-
-          <h1>国际象棋</h1>
-        </header>
-        <div class="turn-card" aria-live="polite">
-          <span class="turn-dot" :class="displayedTurn"></span><strong>{{ status }}</strong>
-          <small v-if="previewStep === null && nativeEngine && busy && nativePlayingDepth">深度 {{ nativePlayingDepth }}</small>
-        </div>
-        <section class="chess-trend" aria-label="局势趋势">
-          <PositionTrend :points="trendPoints" :step="previewStep ?? history.length" :total="history.length"
-            top-label="白方占优" bottom-label="黑方占优" live :pending="livePending" :empty="trendEmpty" @select="previewAt" />
-          <ul v-if="mateSamples.length" class="mate-samples" aria-label="将杀记录">
-            <li v-for="sample in mateSamples" :key="sample.step">
-              <button class="text-btn" type="button" @click="previewAt(sample.step)">
-                {{ stepLabel(sample.step) }} · {{ formatAnalysisScore(sample.line.score, sample.side) }}
-              </button>
-            </li>
-          </ul>
-        </section>
-        <label class="field">对局模式
-          <select v-model="mode" :disabled="previewStep !== null" @change="changePlayMode">
+      <template #header><span class="side-label"><span class="turn-dot" :class="displayedTurn"></span>{{displayedTurn==='w'?'白方':'黑方'}}</span></template>
+      <template #panel>
+        <label class="field match-mode">对弈方式
+          <select aria-label="对局模式" v-model="mode" :disabled="previewStep !== null" @change="changePlayMode">
             <option value="local">同屏双人</option>
             <option value="computer">人机对弈（执白）</option>
           </select>
@@ -112,12 +68,46 @@
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-        <div class="actions">
+        <div class="actions studio-actions">
           <button :disabled="history.length === 0 || previewStep !== null" @click="undo">悔棋</button>
           <button @click="flipped = !flipped">翻转</button>
           <button :disabled="previewStep !== null" @click="resetGame">新局</button>
           <button :disabled="history.length === 0" @click="downloadPgn">导出 PGN</button>
         </div>
+        <div class="turn-card" v-if="previewStep===null && nativeEngine && busy && nativePlayingDepth"><small>搜索深度 {{nativePlayingDepth}}</small></div>
+        <span v-if="hintsOn" class="hint-status" role="status">{{hintStatus}}</span>
+        <ol v-if="visibleHints.length" class="hint-picks" role="list" aria-label="AI 推荐走法">
+          <li v-for="pick in visibleHints" :key="pick.uci">
+            <button type="button" class="hint-pick" :data-hint-pick="pick.uci"
+              :aria-pressed="pinnedHint === pick.uci" :style="{ '--hint-color': HINT_COLORS[pick.rank-1] }"
+              :aria-label="`第 ${pick.rank} 选：${westernHintDescription(pick)}，${formatHintWin(pick.winPercent)}（高亮箭头）`"
+              :title="`${westernHintDescription(pick)} · ${pick.san}`"
+              @mouseenter="hoveredHint = pick.uci" @mouseleave="hoveredHint = null"
+              @focus="hoveredHint = pick.uci" @blur="hoveredHint = null"
+              @click="toggleHintArrow(pick.uci)">
+              <strong>{{ pick.rank }}</strong>
+              <span class="hint-route-copy">
+                <span class="hint-piece">{{ pick.color === 'w' ? '白' : '黑' }}{{ PIECE_LABELS[pick.piece] }}</span>
+                <span class="hint-coordinates">{{ pick.from }} <span aria-hidden="true">→</span><span class="hint-visually-hidden">到</span> {{ pick.to }}</span>
+                <small v-if="pick.detail">{{ pick.detail }}</small>
+                <small class="hint-win" title="引擎估算的当前执棋方胜率，不含和棋">{{ formatHintWin(pick.winPercent) }}</small>
+              </span>
+            </button>
+          </li>
+        </ol>
+        <button v-if="(hintsOn || nativeEngine) && usingNativeAnalysis && !executable" type="button" class="text-btn hint-setup"
+          @click="requestEngineSettings('westernChess')">打开引擎设置</button>
+        <section class="chess-trend" aria-label="局势趋势">
+          <PositionTrend :source="trendSource==='native' ? 'Stockfish' : '网页估算'" :points="trendPoints" :step="previewStep ?? history.length" :total="history.length"
+            top-label="白方占优" bottom-label="黑方占优" live :pending="livePending" :empty="trendEmpty" @select="previewAt" />
+          <ul v-if="mateSamples.length" class="mate-samples" aria-label="将杀记录">
+            <li v-for="sample in mateSamples" :key="sample.step">
+              <button class="text-btn" type="button" @click="previewAt(sample.step)">
+                {{ stepLabel(sample.step) }} · {{ formatAnalysisScore(sample.line.score, sample.side) }}
+              </button>
+            </li>
+          </ul>
+        </section>
         <div v-if="canClaimDraw && previewStep === null" class="draw-claim">
           <button class="text-btn" type="button" @click="beginDrawClaim">申请和棋</button>
           <div v-if="showDrawClaim" class="field">
@@ -167,9 +157,8 @@
             </li>
           </ol>
         </div>
-      </aside>
-    </div>
-
+      </template>
+    </BoardRoom>
     <dialog ref="promotionDialog" class="promotion-dialog" aria-labelledby="western-promotion-title"
       aria-describedby="western-promotion-help" @cancel.prevent="cancelPromotion">
       <template v-if="pendingPromotion">
@@ -187,13 +176,14 @@
     </dialog>
   </section>
 </template>
-
 <script setup lang="ts">
+import BoardRoom from '../components/layout/BoardRoom.vue';
+import { Lightbulb as HintIcon } from 'lucide-vue-next';
 import ReviewBranchButton from '../components/layout/ReviewBranchButton.vue';
 import type { ReviewSource } from '../core/reviewBranches';
 
 import { HINT_COLORS, HINT_RANKS, formatHintWin } from '../core/hintOutcomes';
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, useId, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, triggerRef, useId, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
 import { storeToRefs } from 'pinia';
 import { useAiHintsStore } from '../stores/aiHintsStore';
@@ -377,7 +367,21 @@ function invalidate() {
   clearAnalysis();
   if (id !== null && desktop) void cancelNativeStockfish(id).catch(() => {});
 }
-onBeforeUnmount(invalidate);
+// Keep the game in memory between rooms, never the search jobs.
+let roomActive = true;
+function suspendRoom() {
+  roomActive = false;
+  invalidate();
+}
+onBeforeUnmount(suspendRoom);
+onDeactivated(suspendRoom);
+onActivated(() => {
+  if (roomActive) return;
+  roomActive = true;
+  if (canRetry.value && (!nativeEngine.value || executable.value)) void playEngine();
+  scheduleHints();
+  scheduleLive();
+});
 
 function refresh(move?: Move) {
   stopHints();
@@ -582,7 +586,7 @@ function finishEngineMove() {
   });
 }
 async function playEngine() {
-  if (!canRetry.value) return;
+  if (!roomActive || !canRetry.value) return;
   stopHints();
   cancelLive();
   clearAnalysis();
@@ -746,6 +750,7 @@ async function searchHints() {
 }
 function scheduleHints() {
   stopHints();
+  if (!roomActive) return;
   if (!hintsOn.value) return;
   const at = hintPosition.value;
   const cached = at && !busy.value && !analyzing.value && !pendingPromotion.value &&
@@ -781,6 +786,7 @@ function cancelLive(){
 }
 function scheduleLive(){
   clearTimeout(liveTimer);
+  if (!roomActive) return;
   const source=trendSource.value;
   if(busy.value||analyzing.value||hintBusy.value||(source==='native'&&(!desktop||!executable.value))){
     cancelLive();return;
@@ -790,6 +796,7 @@ function scheduleLive(){
   liveTimer=setTimeout(()=>void analyzeNextStep(),70);
 }
 async function analyzeNextStep(){
+  if (!roomActive) return;
   const source=trendSource.value;
   const total=history.value.length;
   if(busy.value||analyzing.value||hintBusy.value||liveRequest||(source==='native'&&(!desktop||!executable.value)))return;

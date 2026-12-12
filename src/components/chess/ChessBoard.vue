@@ -539,7 +539,7 @@ function updateDimensions() {
   // 1. 评估条宽度 20px + 右边距 12px = 32px；实木外框左右 7px*2 = 14px；安全呼吸留白 14px => 总计 60px
   const availW = hostW - 60;
   // 2. 实木外框上下 7px*2 = 14px；评估条底部数值标签高度 28px；上下安全呼吸留白 16px => 总计 58px
-  const availH = hostH - 58;
+  const availH = hostH - (hostH < 380 ? 22 : 58);
 
   if (availW <= 0 || availH <= 0) return;
 
@@ -547,8 +547,8 @@ function updateDimensions() {
   const maxWByHeight = availH / STAGE_ASPECT_RATIO;
   let targetW = Math.floor(Math.min(availW, maxWByHeight));
 
-  // 保证合理的最小可点击尺寸（260px），不设人为上限，完全由容器可用宽高自适应撑满！
-  targetW = Math.max(260, targetW);
+  // Compact desktop windows still need all ten ranks above the transport.
+  targetW = Math.max(206, targetW);
   if (targetW !== stageWidth.value) {
     stageWidth.value = targetW;
   }

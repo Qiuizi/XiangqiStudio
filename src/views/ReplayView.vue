@@ -57,7 +57,7 @@
         <span v-if="gameStore.moveGuideEnabled && !gameStore.moveGuideCandidates.length" role="status">{{ gameStore.moveGuideStatus }}</span>
       <RankedGuideList :picks="gameStore.moveGuideCandidates" />
       </div>
-        <PositionTrend :points="replayStore.replayTrend" :step="replayStore.isCurrentOnMainline ? replayStore.currentNode?.stepIndex ?? 0 : -1"
+        <PositionTrend :source="gameStore.isBrowserAnalysis ? '本地估算' : '已记录评估'" :points="replayStore.replayTrend" :step="replayStore.isCurrentOnMainline ? replayStore.currentNode?.stepIndex ?? 0 : -1"
           :total="mainlineSteps" top-label="红方优" bottom-label="黑方优"
           empty="同步带有评估的对局后，即可回看走势" @select="jumpTrendStep" />
 
@@ -375,7 +375,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: 100%;
+  height: auto;
+  min-height: 100%;
+  flex: none;
   box-sizing: border-box;
   box-shadow: none;
   overflow: auto;
@@ -676,8 +678,9 @@ onMounted(() => {
 .replay-list-container {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 170px;
+  min-height: 170px;
+  max-height: 40vh;
   border: 1px solid var(--paper-line);
   border-radius: 6px;
   background: var(--paper-surface);

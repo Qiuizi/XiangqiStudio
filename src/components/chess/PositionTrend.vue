@@ -1,8 +1,8 @@
 <template>
-  <section class="position-trend" aria-label="局势走势">
+  <section class="position-trend" :class="{ opening:total===0 }" aria-label="局势变化">
     <header class="trend-heading">
       <div>
-        <h2>局势走势</h2>
+        <h2>局势变化<span v-if="source" class="trend-source"> · {{ source }}</span></h2>
         <p class="trend-value" :class="{ empty: !displayPoint }">
           {{ displayPoint?.label || (live ? (pending ? '分析中…' : '暂无评估') : '等待评估') }}
         </p>
@@ -53,7 +53,7 @@ import { chartPosition, trendStrokes, type TrendPoint } from '../../core/positio
 
 const props=withDefaults(defineProps<{
   points: ReadonlyArray<TrendPoint>; step: number; total: number;
-  topLabel: string; bottomLabel: string; empty?: string; min?:number; max?:number; live?:boolean; pending?:boolean;
+  source?: string; topLabel: string; bottomLabel: string; empty?: string; min?:number; max?:number; live?:boolean; pending?:boolean;
 }>(),{min:-6,max:6});
 const emit=defineEmits<{select:[step:number]}>();
 const gradientId='trend-fill-'+useId();
@@ -153,4 +153,15 @@ async function navigate(event:KeyboardEvent,step:number){
 .trend-gap{display:inline-flex;align-items:center;gap:4px}.trend-gap i{display:block;width:13px;border-top:1px dashed currentColor}
 @media(max-width:360px){.position-trend{padding-inline:11px}.trend-plot{gap:0 5px}.trend-value{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.trend-dot::before{transition:none}}
+
+.position-trend{border:0;box-shadow:none;border-radius:13px;background:#f0f4ef;padding:15px}
+.trend-heading{align-items:center;min-height:0;margin-bottom:12px}
+.trend-heading h2{font-size:13px;letter-spacing:0;font-weight:580}
+.trend-step{background:#fffefa;border-radius:7px}
+.trend-value{font-size:clamp(21px,1.85vw,26px);font-weight:650;margin-top:6px}
+.trend-plot{background:transparent;border:none;min-height:124px;padding:2px 6px 2px 0}
+.opening .trend-plot{min-height:65px}
+.opening .trend-footer{display:none}
+
+.trend-source{font-size:12px;color:var(--trend-quiet);font-weight:470}
 </style>

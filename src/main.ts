@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import './style.css';
+import './studio.css';
 
 // Global Diagnostic & Crash Guard for Desktop / WebView2 Runtime
 window.addEventListener('error', (event) => {

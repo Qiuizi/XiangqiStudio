@@ -15,8 +15,9 @@
         "title": "CEL · Chess Engine Lab",
         "width": 1280,
         "height": 860,
-        "minWidth": 1024,
-        "minHeight": 720,
+        "minWidth": 640,
+        "minHeight": 440,
+        "preventOverflow": true,
         "center": true,
         "decorations": false
       }

@@ -1,7 +1,7 @@
 <template>
-  <div class="right-tab-panel">
+  <div class="right-tab-panel" :class="{previewing:previewStep!=null}">
     <!-- 顶部标签页导航 -->
-    <div class="tabs-header">
+    <div class="tabs-header" :inert="previewStep!=null">
       <button 
         class="tab-btn" 
         :class="{ active: activeTab === 'history' }"
@@ -12,7 +12,7 @@
       </button>
 
       <button 
-        class="tab-btn" 
+        class="tab-btn" :disabled="previewStep!=null"
         :class="{ active: activeTab === 'engine' }"
         @click="activeTab = 'engine'"
       >
@@ -21,7 +21,7 @@
       </button>
 
       <button 
-        class="tab-btn" 
+        class="tab-btn" :disabled="previewStep!=null"
         :class="{ active: activeTab === 'fen' }"
         @click="activeTab = 'fen'"
       >
@@ -71,7 +71,7 @@
       </div>
 
       <!-- 棋谱历史步数步进条（底部吸底） -->
-      <div class="history-nav-bar">
+      <div v-if="previewStep===undefined" class="history-nav-bar">
         <button class="nav-icon-btn" :disabled="gameStore.currentStep === 0" title="回到起点" @click="jumpTo(0)">
           <ChevronsLeft :size="15" />
         </button>
@@ -89,7 +89,7 @@
     </div>
 
     <!-- 局面分析结果 -->
-    <div v-show="activeTab === 'engine'" class="tab-content engine-content">
+    <div v-show="activeTab === 'engine'" class="tab-content engine-content" :inert="previewStep!=null">
       <div class="engine-info-card">
         <div class="engine-card-header">
           <div class="engine-title-box">
@@ -199,7 +199,7 @@
     </div>
 
     <!-- 标签 3：FEN 串与工具 -->
-    <div v-show="activeTab === 'fen'" class="tab-content fen-content">
+    <div v-show="activeTab === 'fen'" class="tab-content fen-content" :inert="previewStep!=null">
       <div class="fen-box">
         <label>当前局面 FEN 串</label>
         <textarea :value="currentFen" rows="3" readonly class="fen-textarea"></textarea>
@@ -227,7 +227,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+const props=defineProps<{previewStep?:number|null}>();
+const emit=defineEmits<{preview:[step:number]}>();
+import { ref, computed, watch } from 'vue';
 import { 
   ListOrdered, Cpu, FileCode, ChevronLeft, ChevronRight, 
   ChevronsLeft, ChevronsRight, Copy, Upload,
@@ -259,16 +261,17 @@ const moveRows = computed<MoveRow[]>(() => {
 });
 
 function isCurrentRow(rowIdx: number): boolean {
-  const step = gameStore.currentStep;
+  const step = props.previewStep ?? gameStore.currentStep;
   return Math.floor((step - 1) / 2) === rowIdx;
 }
 
 function isMoveActive(moveIndex: number): boolean {
-  return gameStore.currentStep === moveIndex + 1;
+  return (props.previewStep ?? gameStore.currentStep) === moveIndex + 1;
 }
 
 function jumpTo(step: number) {
-  gameStore.jumpToStep(step);
+  if (props.previewStep!==undefined) emit("preview",step);
+  else gameStore.jumpToStep(step);
 }
 
 // Normalized score from Red's perspective
@@ -380,6 +383,8 @@ function loadCustomFen() {
     alert('无效的 FEN 字符串');
   }
 }
+
+watch(() => props.previewStep, step => { if (step != null) activeTab.value='history'; });
 </script>
 
 <style scoped>

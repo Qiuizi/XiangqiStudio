@@ -1,17 +1,13 @@
 <template>
-  <section class="reversi-view">
-    <div class="reversi-shell">
-      <header class="heading">
-        <h1>黑白棋</h1>
-        <div class="game-modes" aria-label="对弈方式">
-          <button type="button" :aria-pressed="mode==='local'" @click="mode='local'">双人</button>
-          <button type="button" :aria-pressed="mode==='computer'" @click="mode='computer'">人机</button>
-        </div>
-      </header>
-
-      <div class="workspace">
-        <div class="position">
-          <div class="board" role="group" aria-label="黑白棋棋盘">
+  <section class="reversi-view studio-game">
+    <BoardRoom title="黑白棋" :status="status" :step="shownStep" :total="total" @select="preview">
+      <template #tools>
+        <button v-if="previewStep!==null" type="button" class="return-live" @click="unbindPreview">返回对局</button>
+        <button type="button" :disabled="!showHint&&(!enabled||active.finished)" :aria-pressed="showHint" @click="toggleHints">
+          <Lightbulb :size="15"/> AI 提示
+        </button>
+      </template>
+      <div class="board" role="group" aria-label="黑白棋棋盘">
             <div class="coordinates files" aria-hidden="true">
               <span v-for="file in files" :key="file">{{ file }}</span>
             </div>
@@ -30,18 +26,13 @@
               </button>
             </div>
           </div>
-          <div class="board-actions">
-            <button type="button" :disabled="!showHint&&(!enabled||active.finished)" :aria-pressed="showHint" @click="toggleHints">
-              <Lightbulb :size="16" /> AI 提示
-            </button>
-            <button type="button" :disabled="total===0" @click="undo"><Undo2 :size="15" /> 悔棋</button>
-            <button type="button" @click="reset"><RotateCcw :size="15" /> 重新开局</button>
-          </div>
-            <p v-if="hintNotice" class="hint-notice" role="status">{{ hintNotice }}</p>
-        </div>
-
-        <aside class="analysis">
-          <div class="score-panel" aria-label="棋子数">
+      <template #header><div class="game-modes" aria-label="对弈方式">
+          <button type="button" :aria-pressed="mode==='local'" @click="mode='local'">双人</button>
+          <button type="button" :aria-pressed="mode==='computer'" @click="mode='computer'">人机</button>
+        </div></template>
+      <template #panel>
+        <p v-if="hintNotice" class="hint-notice" role="status">{{hintNotice}}</p>
+        <div class="score-panel" aria-label="棋子数">
             <div class="player" :class="{active:!active.finished&&active.turn==='black'}">
               <span class="player-disc black" aria-hidden="true"></span><span>黑方</span><strong>{{ counts.black }}</strong>
             </div>
@@ -49,11 +40,13 @@
               <span class="player-disc white" aria-hidden="true"></span><span>白方</span><strong>{{ counts.white }}</strong>
             </div>
           </div>
-          <p class="game-status" role="status">{{ status }}</p>
-          <PositionTrend :points="trendPoints" :step="shownStep" :total="total" :min="-Math.max(16,range)" :max="Math.max(16,range)"
+        <div class="board-actions">
+          <button type="button" :disabled="total===0||previewStep!==null" @click="undo"><Undo2 :size="15"/> 悔棋</button>
+          <button type="button" :disabled="previewStep!==null" @click="reset"><RotateCcw :size="15"/> 重新开局</button>
+        </div>
+          <PositionTrend :source="source==='egaroucid' ? 'Egaroucid' : '本地估算'" :points="trendPoints" :step="shownStep" :total="total" :min="-Math.max(16,range)" :max="Math.max(16,range)"
             :top-label="source==='egaroucid'?'黑优（子）':'黑优'" :bottom-label="source==='egaroucid'?'白优（子）':'白优'"
             :empty="trendEmpty" live :pending="enabled&&sample===undefined&&!problem" @select="preview">
-            <button v-if="previewStep!==null" class="return-now" type="button" @click="unbindPreview">返回当前对局</button>
           </PositionTrend>
           <div class="analysis-actions">
             <button type="button" :disabled="!enabled||active.finished" @click="manualAnalysis">
@@ -62,13 +55,22 @@
             <button v-if="desktop&&!enabled" type="button" @click="requestEngineSettings('reversi')">设置引擎</button>
           </div>
           <p v-if="problem" class="analysis-error" role="status">{{ problem }}</p>
-        </aside>
-      </div>
-    </div>
+        <section v-if="total" class="studio-record">
+          <h2>棋谱 <small>{{total}} 步</small></h2>
+          <div class="disc-moves">
+            <button v-for="(entry,i) in history.slice(1)" :key="i" type="button" @click="preview(i+1)"
+              :aria-current="shownStep===i+1?'step':undefined" :aria-label="'回看第 '+(i+1)+' 步'">
+              <span>{{i+1}}.</span> {{entry.move ? reversiCoordinate(entry.move.index) : '—'}}
+            </button>
+          </div>
+        </section>
+
+      </template>
+    </BoardRoom>
   </section>
 </template>
-
 <script setup lang="ts">
+import BoardRoom from '../components/layout/BoardRoom.vue';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
 import { storeToRefs } from 'pinia';

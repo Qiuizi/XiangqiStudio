@@ -1,12 +1,11 @@
 <template>
-  <section class="stone-view">
-    <div class="folio">
-      <div class="board-leaf">
-        <div v-if="reviewing" class="review-banner" role="status">
-          <span>回看 · {{ viewStep ? '第 '+viewStep+' 手' : '开局' }}（只读）</span>
-          <button type="button" @click="returnLive">返回对局</button>
-        </div>
-        <div class="board" :style="{'--size':size}" :aria-label="`${title}棋盘`" role="group">
+  <section class="stone-view studio-game">
+    <BoardRoom :title="title" :status="statusText" :step="viewStep" :total="records.length" @select="selectStep">
+      <template #tools>
+        <button v-if="reviewing" type="button" class="return-live" @click="returnLive">返回对局</button>
+        <button type="button" :aria-pressed="hintsOn" :disabled="!hintsOn && visibleState.winner!==null" @click="hintsOn=!hintsOn"><HintIcon :size="15"/>AI 提示</button>
+      </template>
+      <div class="board" :style="{'--size':size}" :aria-label="`${title}棋盘`" role="group">
           <svg :viewBox="`0 0 ${size} ${size}`" aria-hidden="true">
             <path :d="lines" fill="none" stroke="#674725" stroke-width="1" vector-effect="non-scaling-stroke"/>
             <circle v-for="p in stars" :key="`${p.x},${p.y}`" :cx="p.x+.5" :cy="p.y+.5" r=".088" fill="#674725"/>
@@ -22,45 +21,23 @@
             </button>
           </div>
         </div>
+      <template #header><span class="side-label">{{size}} × {{size}}</span></template>
+      <template #panel>
+        <div class="config">
+          <label>对弈方式<select aria-label="对局模式" v-model="mode" :disabled="reviewing" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
+          <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" :disabled="reviewing" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
+        </div>
         <div class="actions">
           <button type="button" :disabled="reviewing || !records.length" @click="undo">悔棋</button>
           <button v-if="isGo" type="button" :disabled="!canPlay" @click="playPass">停一手</button>
           <button class="new-game" type="button" :disabled="reviewing" @click="startOver">新局</button>
-          <button class="hint-toggle" type="button" :aria-pressed="hintsOn" :disabled="!hintsOn && visibleState.winner !== null" @click="hintsOn=!hintsOn">AI 提示</button>
+
           <button v-if="mode==='bot' && state.turn===2 && !busy && !reviewing && state.winner===null" type="button" @click="requestBot">让电脑走棋</button>
         </div>
-      </div>
-
-      <aside class="notes">
-        <header class="hero"><h1>{{ title }}</h1></header>
-        <div class="status" role="status">
-          <strong>{{ statusText }}</strong>
+        <div v-if="isGo||importedSetup||notice" class="status" role="status">
           <span v-if="visibleSession.kind==='go'">{{ importedSetup ? '导入后提子' : '提子' }}：黑 {{ visibleSession.game.captures[1] }} · 白 {{ visibleSession.game.captures[2] }}</span>
           <span v-if="importedSetup" class="notice">{{ isGo ? '仅从导入局面继续，原棋谱和提子无法还原。' : '从导入局面继续，不补造棋谱。' }}{{ configuredEngine !== 'builtIn' ? ' 此局使用内置分析。' : '' }}</span>
           <span v-if="notice && !reviewing" class="notice">{{ notice }}</span>
-        </div>
-        <PositionTrend class="stone-trend" :points="trendPoints" :step="viewStep" :total="records.length"
-          :min="trendMin" :max="trendMax" :live="engineTrend" :pending="livePending"
-          :top-label="engineTrend ? '黑 100%' : (isGo ? '黑多提' : '黑棋形')" :bottom-label="engineTrend ? '黑 0%' : (isGo ? '白多提' : '白棋形')"
-          :empty="liveReady ? '等待引擎评估' : '请先在引擎设置中配置程序'" @select="selectStep">
-          <div class="trend-caption">
-            <label v-if="nativeTrendAvailable">指标
-              <select v-model="trendMode" aria-label="走势指标">
-                <option value="engine">黑方估计胜率</option>
-                <option value="board">{{ isGo ? '提子差' : '棋形分' }}</option>
-              </select>
-            </label>
-            <p v-if="!engineTrend">{{ isGo ? '提子差，不是胜率' : '棋形分，不是胜率' }}</p>
-          </div>
-        </PositionTrend>
-        <div v-if="score && !reviewing" class="result">
-          <strong>黑 {{ score.black }} · 白 {{ score.white }}</strong><small>面积计分，白方已计贴子</small>
-          <p v-if="!scoreConfirmed">点棋盘可标记或恢复整组死子。双方核对后确认。</p>
-          <button type="button" @click="scoreConfirmed=!scoreConfirmed">{{ scoreConfirmed ? '重新核对' : '确认结果' }}</button>
-        </div>
-        <div class="config">
-          <label>对局模式<select aria-label="对局模式" v-model="mode" :disabled="reviewing" @change="changeMode"><option value="local">同屏双人</option><option value="bot">本地人机（执黑）</option></select></label>
-          <label v-if="isGo">棋盘<select aria-label="棋盘" :value="goSize" :disabled="reviewing" @change="changeSize"><option :value="9">9 路</option><option :value="13">13 路</option><option :value="19">19 路</option></select></label>
         </div>
         <section v-if="hintsOn && (analysisBusy || visibleAnalysisRows.length || analysisMessage || !hintReady)" class="analysis-results" aria-label="分析结果" aria-live="polite">
           <h2>推荐落点</h2>
@@ -84,6 +61,25 @@
             </li>
           </ol>
         </section>
+        <PositionTrend :source="engineTrend ? (isGo ? 'KataGo' : 'Rapfi') : (isGo ? '提子差' : '棋形分')" class="stone-trend" :points="trendPoints" :step="viewStep" :total="records.length"
+          :min="trendMin" :max="trendMax" :live="engineTrend" :pending="livePending"
+          :top-label="engineTrend ? '黑 100%' : (isGo ? '黑多提' : '黑棋形')" :bottom-label="engineTrend ? '黑 0%' : (isGo ? '白多提' : '白棋形')"
+          :empty="liveReady ? '等待引擎评估' : '请先在引擎设置中配置程序'" @select="selectStep">
+          <div class="trend-caption">
+            <label v-if="nativeTrendAvailable">指标
+              <select v-model="trendMode" aria-label="走势指标">
+                <option value="engine">黑方估计胜率</option>
+                <option value="board">{{ isGo ? '提子差' : '棋形分' }}</option>
+              </select>
+            </label>
+            <p v-if="!engineTrend">{{ isGo ? '提子差，不是胜率' : '棋形分，不是胜率' }}</p>
+          </div>
+        </PositionTrend>
+        <div v-if="score && !reviewing" class="result">
+          <strong>黑 {{ score.black }} · 白 {{ score.white }}</strong><small>面积计分，白方已计贴子</small>
+          <p v-if="!scoreConfirmed">点棋盘可标记或恢复整组死子。双方核对后确认。</p>
+          <button type="button" @click="scoreConfirmed=!scoreConfirmed">{{ scoreConfirmed ? '重新核对' : '确认结果' }}</button>
+        </div>
         <div v-if="records.length" class="record">
           <h2>棋谱 <small>{{ records.length }} 手</small></h2>
           <ol ref="recordList">
@@ -92,11 +88,13 @@
               :aria-current="viewStep===i+1?'step':undefined" @click="selectStep(i+1)"><span>{{ i+1 }}</span><span>{{ i%2===0?'黑':'白' }}</span><strong>{{ r }}</strong></button></li>
           </ol>
         </div>
-      </aside>
-    </div>
+      </template>
+    </BoardRoom>
   </section>
 </template>
 <script setup lang="ts">
+import BoardRoom from '../components/layout/BoardRoom.vue';
+import { Lightbulb as HintIcon } from 'lucide-vue-next';
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import { isTauri } from '@tauri-apps/api/core';
 import { storeToRefs } from 'pinia';
