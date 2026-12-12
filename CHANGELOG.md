@@ -1,5 +1,12 @@
 # 变更记录
 
+
+## [3.0.0] - 2026-12-12
+
+- Rebuilt the five-game studio with a game gallery, analysis inspector, and shared replay transport.
+- Reworked native process ownership, request cancellation, deadlines, and score units in Rust.
+- Kept official engine programs and weights external. Replaced the Windows release guide and product site.
+
 ## [2.0.0](https://github.com/Qiuizi/CEL/releases/tag/v2.0.0) · 2026-12-10
 
 - 中国象棋和国际象棋可从历史局面试走，对照实战线，并另存分支，不改写原棋谱。

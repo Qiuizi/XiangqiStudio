@@ -1,54 +1,48 @@
 (() => {
-  'use strict';
-  const games = {
-    chess: ['国际象棋', 'Stockfish 网页分析', '白方视角的西班牙开局'],
-    xiangqi: ['中国象棋', '浏览器内置搜索', '红方在下的标准开局，含楚河汉界和九宫'],
-    gomoku: ['五子棋', '浏览器内置搜索', '十五路棋盘中盘局面，黑白棋子落在交点'],
-    go: ['围棋', '浏览器内置分析', '十九路棋盘开局，四角已落子'],
-    reversi: ['黑白棋', '浏览器内置搜索', '八乘八棋盘实战局面，黑白棋子落在方格中心'],
+  const selector = document.querySelector('.room-tabs');
+  if (!selector) return;
+  const examples = {
+    xiangqi: ['中国象棋','Pikafish','逐步复盘；从历史局面另开分支试一手。'],
+    chess: ['国际象棋','Stockfish 19','看候选箭头、变化线和局势，或导出 PGN。'],
+    gomoku: ['五子棋','Rapfi','在 15 路棋盘上查看候选落点与变化。'],
+    go: ['围棋','KataGo','9、13 或 19 路；终局时可核对死子并面积计分。'],
+    reversi: ['黑白棋','Egaroucid','跟 AI 对弈，比较候选点的预计子差。'],
   };
-  const tabs = document.querySelector('.game-tabs');
-  const buttons = Array.from(tabs.querySelectorAll('button'));
-  const panel = document.querySelector('#app-preview');
-  const shot = document.querySelector('#preview-shot');
-  const link = document.querySelector('#preview-link');
-  const cta = document.querySelector('#preview-cta');
-  const engine = document.querySelector('#preview-engine');
-  let selected = buttons[0];
+  const tabs = [...selector.querySelectorAll('button')];
+  const panel = document.getElementById('board-panel');
+  const image = document.getElementById('preview-shot');
+  const zoom = document.getElementById('shot-link');
+  const game = document.getElementById('game-label');
+  const engine = document.getElementById('engine-label');
+  const detail = document.getElementById('preview-detail');
+  let index = 0;
+  const activate = (next, focus = false) => {
+    index = next;
+    const tab = tabs[index];
+    tabs.forEach((item,i) => { item.setAttribute('aria-selected', String(i === index)); item.tabIndex = i === index ? 0 : -1; });
+    if (focus) tab.focus();
+    const [name, engineName, description] = examples[tab.dataset.game];
+    panel.setAttribute('aria-labelledby', tab.id);
+    image.src = './images/studio/' + tab.dataset.game + '.png';
+    zoom.href = image.src;
+    image.alt = 'CEL Windows 实拍：' + name + '的对局工作台';
+    game.textContent = name; engine.textContent = engineName; detail.textContent = description;
+  };
+  selector.setAttribute('role', 'tablist');
   panel.setAttribute('role', 'tabpanel');
-  panel.setAttribute('aria-labelledby', selected.id);
-  tabs.hidden = false;
-
-  function activate(button, focus = false) {
-    if (focus) button.focus();
-    if (selected === button) return;
-    const game = button.dataset.game;
-    const [name, label, alt] = games[game];
-    selected.setAttribute('aria-selected', 'false');
-    selected.tabIndex = -1;
-    selected = button;
-    selected.setAttribute('aria-selected', 'true');
-    selected.tabIndex = 0;
-    panel.setAttribute('aria-labelledby', button.id);
-    shot.src = './images/boards/' + game + '.webp';
-    shot.alt = 'CEL ' + name + '棋盘实拍，' + alt;
-    link.href = cta.href = './play/?game=' + game;
-    link.setAttribute('aria-label', '打开' + name);
-    cta.firstChild.nodeValue = '打开' + name + ' ';
-    engine.textContent = name + ' / ' + label;
-  }
-
-  tabs.addEventListener('click', event => {
-    if (buttons.includes(event.target)) activate(event.target);
+  tabs.forEach((tab,i) => {
+    tab.setAttribute('role','tab');
+    tab.addEventListener('click', () => activate(i));
+    tab.addEventListener('keydown', event => {
+      const actions = {
+        ArrowRight:(index+1)%tabs.length,
+        ArrowLeft:(index+tabs.length-1)%tabs.length,
+        Home:0, End:tabs.length-1,
+      };
+      if (!Object.hasOwn(actions,event.key)) return;
+      event.preventDefault(); activate(actions[event.key], true);
+    });
   });
-  tabs.addEventListener('keydown', event => {
-    const index = buttons.indexOf(event.target);
-    if (index === -1) return;
-    const key = event.key;
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
-    event.preventDefault();
-    const next = key === 'Home' ? 0 : key === 'End' ? buttons.length - 1 :
-      (index + (key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
-    activate(buttons[next], true);
-  });
+  selector.hidden = false;
+  activate(0);
 })();

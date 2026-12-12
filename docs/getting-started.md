@@ -1,39 +1,25 @@
-# 开始使用 CEL
+# 开始使用 CEL 3.0
 
-[引擎配置](engine-setup.md#桌面版) · [网页试玩](https://qiuizi.github.io/CEL/play/) · [返回仓库](../README.md)
+## 安装和验证引擎
+
+1. 从[发布页](https://github.com/Qiuizi/CEL/releases/tag/v3.0.0)下载 Windows x64 安装程序。需要 Microsoft Edge WebView2。发行页面提供 SHA-256，可通过 PowerShell 的 Get-FileHash 检查。
+2. 从棋馆选棋。同屏双人不依赖引擎。进入「设置 → 棋类引擎」才能设置人机和原生分析。
+3. 设置中先验证本机找到的官方引擎。若无引擎，按推荐配置下载或手动指定完整解压的文件；KataGo 另外需要权重和配置文件。[完整配置](engine-setup.md#桌面版)
+
+CEL 3.0 不会重新打包引擎或权重。更新时请保留已配置的引擎目录；若官方文件之前与旧程序放在一起，更新后可用设置中的自检重新连接。
+
+## 回看一局
+
+- 打开「AI 提示」后，为当前局面持续更新候选；再点一次会关闭。
+- 拖动棋盘下方的进度条，或点局势图中已分析的一步。回看不改变棋谱；选择「返回对局」继续下。
+- 在中国象棋或国际象棋回看时，可以另开「试走分支」。分支保存在本地，与原对局分开。
+- 「识图」优先识别 CEL 棋盘截图。它不重建历史着法；核对棋子后再导入。
 
 ## 从源码运行桌面版
 
-可以直接[下载 CEL 1.1.0 Windows 安装包](https://github.com/Qiuizi/CEL/releases/tag/v1.1.0)。下列步骤用于从源码运行。
+需要 Node.js、pnpm、Rust stable、Windows C++ Build Tools 与 WebView2。
 
-1. 安装 **Node.js 24**、**pnpm 11.9.0**，并按 [Tauri 2 的平台要求](https://v2.tauri.app/start/prerequisites/#windows)配置 Rust 和构建工具。Windows 需要 MSVC C++ 构建工具与 WebView2。
-2. 在 PowerShell 或终端运行：
+    pnpm install --frozen-lockfile
+    pnpm tauri dev
 
-   ```bash
-   git clone https://github.com/Qiuizi/CEL.git
-   cd CEL
-   pnpm install --frozen-lockfile
-   pnpm tauri dev
-   ```
-
-3. 按[引擎配置指南](engine-setup.md#桌面版)连接官方原生引擎。Stockfish、Rapfi、KataGo 和 Egaroucid 需另下载；KataGo 还需网络和分析配置。中国象棋附历史版 Pikafish，建议改用与权重匹配的最新官方包。
-
-只想改前端或本机预览网页时，安装依赖后运行 `pnpm dev`，不必先装原生引擎。需要自行打包时，用 `pnpm tauri build`；这不会向 GitHub 上传发行包。
-
-## 网页：第一局和第一次分析
-
-1. 打开[棋馆](https://qiuizi.github.io/CEL/play/)，在顶部选择棋种。
-2. 同一设备上两人轮流走棋，选「同屏双人」；想让电脑应手，选对应的「人机对弈」。网页版中国象棋要从「开局设置」或「重新开局」里选「人机对弈（内置）」。
-3. 想看当前局面，不必切到人机模式：**中国象棋**点「AI 分析 → 开始分析」；**国际象棋**点「分析当前局面」；**五子棋／围棋／黑白棋**点「分析局面」。
-
-国际象棋首次使用 Stockfish.js 会从本站加载约 1.9 MB 的引擎文件；计算在浏览器里完成。五子棋、围棋的网页候选分数用于排序，不是胜率。
-
-## 我已经装了 Xiangqi Studio
-
-[历史发行版 v1.0.0](https://github.com/Qiuizi/CEL/releases/tag/v1.0.0) 是原来的中国象棋程序，不会因为仓库改名而自动升级成 CEL 五棋种版。已安装的旧版可以继续使用；新版可手动下载，不提供自动迁移承诺。
-
-## 从截图继续对弈
-
-在任一棋种页点工具栏的 **识图**，选择截图。图片不上传。先选棋种和行棋方；围棋还要选 9、13 或 19 路。没有裁好的图可以点 **标四角**：象棋、五子棋、围棋对准最外层交点，国际象棋、黑白棋对准八格棋盘外边。然后识别、逐格核对，必要时修正黄框或旋转 180°。确认会替换目标棋种当前局面。
-
-识图优先支持 CEL 的清晰截图，不保证识别斜拍的实体棋盘、其他主题、遮挡或重叠标记。照片不含棋谱，不能推断国际象棋的易位、吃过路兵，或围棋之前的提子与劫历史。五子棋和围棋的导入局面使用内置分析，开新局恢复已选择的引擎。
+网页开发可以运行 pnpm dev；浏览器使用的不是完整桌面引擎。
