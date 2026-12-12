@@ -7,6 +7,7 @@
     gomoku: ['五子棋','Rapfi','在 15 路棋盘上查看候选落点与变化。'],
     go: ['围棋','KataGo','9、13 或 19 路；终局时可核对死子并面积计分。'],
     reversi: ['黑白棋','Egaroucid','跟 AI 对弈，比较候选点的预计子差。'],
+    ultimate: ['终极井字棋','Ninefold','看下一步要去哪个小盘，比较四个候选落点。'],
   };
   const tabs = [...selector.querySelectorAll('button')];
   const panel = document.getElementById('board-panel');

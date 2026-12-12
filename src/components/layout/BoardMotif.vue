@@ -35,6 +35,15 @@
       <circle v-for="[x,y] in gomokuStars" :key="x+'-'+y" :cx="x*80/14" :cy="y*80/14" r="1" class="star"/>
       <circle v-for="([x,y],i) in gomoku" :key="x+'-'+y" :cx="x*80/14" :cy="y*80/14" r="2.54" :class="i%2?'ivory':'deep'"/>
     </g>
+    <g v-else-if="kind === 'ultimate'" transform="translate(49 13)" fill="none">
+      <rect width="86" height="86" rx="4" fill="#f7f2e4"/>
+      <g v-for="n in 9" :key="n" :transform="'translate('+(3+((n-1)%3)*27.5)+' '+(3+Math.floor((n-1)/3)*27.5)+')'">
+        <rect width="25" height="25" rx="2.5" :fill="n===6?'#c1dfd1':'#eee8d7'" :stroke="n===6?'#226450':'#c9c2ac'" stroke-width=".65"/>
+        <path d="M8.33 1v23M16.66 1v23M1 8.33h23M1 16.66h23" stroke="#a2a694" stroke-width=".36"/>
+        <path v-if="n%2" d="M2 2l4.3 4.3M2 6.3 6.3 2M10 10l5 5M10 15l5-5" stroke="#1b5e4a" stroke-width="1.55" stroke-linecap="round"/>
+        <circle v-if="n!==1 && n!==3" :cx="n%2?20.8:12.5" :cy="n%2?4.2:12.5" r="2.6" stroke="#b45432" stroke-width="1.45"/>
+      </g>
+    </g>
     <g v-else-if="kind === 'reversi'" transform="translate(52 16)">
       <rect x="-4" y="-4" width="88" height="88" rx="4" class="reversi-outer"/>
       <rect width="80" height="80" rx="1" fill="#3d7562"/>

@@ -4,6 +4,7 @@
 | :--- | :--- |
 | 第一局、网页分析、源码启动、历史安装包 | [开始使用](getting-started.md) |
 | 配置 Pikafish、Stockfish、Rapfi、KataGo 或 Egaroucid | [引擎配置](engine-setup.md) |
+| 终极井字棋规则、内置 Ninefold 与验证方法 | [终极井字棋](ultimate.md) |
 | 国际象棋规则与实现覆盖范围 | [国际象棋说明](western-chess.md) |
 | 提报缺陷、提交修改 | [贡献指南](../CONTRIBUTING.md) |
 | 了解已发布内容 | [变更记录](../CHANGELOG.md) |
@@ -29,7 +30,7 @@ pnpm build
 pnpm exec vite build --base=./ --outDir docs/play --emptyOutDir
 ```
 
-提交源码与重建后的 `docs/play/`。部署后验证 [官网](https://qiuizi.github.io/CEL/) 及 [棋馆](https://qiuizi.github.io/CEL/play/)，并检查五个 `?game=` 入口：`xiangqi`、`chess`、`gomoku`、`go`、`reversi`。不要手工改带哈希的产物；原生桌面版是独立的构建与发行流程。
+提交源码与重建后的 `docs/play/`。部署后验证 [官网](https://qiuizi.github.io/CEL/) 及 [棋馆](https://qiuizi.github.io/CEL/play/)，并检查六个 `?game=` 入口：`xiangqi`、`chess`、`gomoku`、`go`、`reversi`、`ultimate`。不要手工改带哈希的产物；原生桌面版是独立的构建与发行流程。
 
 ## 历史开发资料
 

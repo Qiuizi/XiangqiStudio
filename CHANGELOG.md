@@ -1,6 +1,12 @@
 # 变更记录
 
 
+## [3.1.0](https://github.com/Qiuizi/CEL/releases/tag/v3.1.0) · 2026-12-12
+
+- Added Ultimate Tic-Tac-Toe as the sixth game (`Alt+6`): open-on-win local boards, first claim locked, free play only when the target is full.
+- Bundled CEL's native Rust Ninefold search for Windows. Browser play uses a separate worker. The other five native engines and their model files remain external.
+- Added local play, either side against the computer, persistent hints, analysis, undo, match scores, replay, validated JSON records and automatic local resume.
+
 ## [3.0.0] - 2026-12-12
 
 - Rebuilt the five-game studio with a game gallery, analysis inspector, and shared replay transport.

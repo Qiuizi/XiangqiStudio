@@ -12,7 +12,7 @@ button:enabled:active:not(.square,.point,.window-action) { filter:brightness(.95
 
 #app .studio-game { flex:1; min-width:0; min-height:0; overflow:hidden; padding:0; color:var(--paper-ink); background:var(--paper) }
 
-/* Room-specific controls sit in the same reading order on all five boards. */
+/* Room-specific controls sit in the same reading order on all six boards. */
 #app .inspector { scrollbar-width:thin; scrollbar-color:#d1dbd1 transparent }
 #app .inspector .side-label { display:inline-flex; align-items:center; gap:7px; color:var(--paper-muted); font-size:13px }
 #app .inspector :is(.config,.actions,.board-actions,.analysis-actions,.status,.record,.analysis-results,.chess-trend,.analysis-panel) { margin:0; border:0; padding:0 }

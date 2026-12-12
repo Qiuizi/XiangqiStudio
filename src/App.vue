@@ -31,6 +31,7 @@
       />
       <KeepAlive>
         <WesternChessView v-if="currentView === 'westernChess'" />
+        <UltimateView v-else-if="currentView === 'ultimate'" />
         <ReversiView v-else-if="currentView === 'reversi'" />
         <StoneGameView v-else-if="currentView === 'gomoku' || currentView === 'go'" :key="currentView" :kind="currentView" />
       </KeepAlive>
@@ -54,11 +55,12 @@ const WesternChessView = defineAsyncComponent(() => import('./views/WesternChess
 const ReplayView = defineAsyncComponent(() => import('./views/ReplayView.vue'));
 const StudyView = defineAsyncComponent(() => import('./views/StudyView.vue'));
 
+const UltimateView = defineAsyncComponent(() => import('./views/UltimateView.vue'));
 const ReversiView = defineAsyncComponent(() => import('./views/ReversiView.vue'));
 const StoneGameView = defineAsyncComponent(() => import('./views/StoneGameView.vue'));
 
 const entry = new URLSearchParams(window.location.search).get('game');
-const directViews = new Map<string, AppView>([['xiangqi','game'],['chess','westernChess'],['gomoku','gomoku'],['go','go'],['reversi','reversi'],['othello','reversi']]);
+const directViews = new Map<string, AppView>([['xiangqi','game'],['chess','westernChess'],['gomoku','gomoku'],['go','go'],['reversi','reversi'],['othello','reversi'],['ultimate','ultimate'],['uttt','ultimate'],['ultimate-tic-tac-toe','ultimate']]);
 const currentView = ref<AppView>(directViews.get(entry ?? '') ?? 'lobby');
 const focused = ref(false);
 const canFocus = computed(() => gameEntries.some(item => item.view === currentView.value));

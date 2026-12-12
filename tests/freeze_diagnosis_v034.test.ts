@@ -13,7 +13,7 @@ describe('Xiangqi Studio — V0.3.4 卡顿回归与任务冲突专项诊断测�
     setActivePinia(createPinia());
   });
 
-  it.skipIf(!pikafishFixture)('实验 A：普通对弈真实连续 20 个人机回合完整对弈 (关闭实时分析，定步长落子验证)', async () => {
+  it.skipIf(!pikafishFixture)('实验 A：同一引擎进程连续完成 20 个人机回合 (关闭实时分析，定步长落子验证)', async () => {
     const { workdir: engineDir, executable: engineExe } = pikafishFixture!;
 
     const proc = spawn(engineExe, [], {
@@ -60,7 +60,7 @@ describe('Xiangqi Studio — V0.3.4 卡顿回归与任务冲突专项诊断测�
     sendCmd('isready');
     await waitFor('readyok');
 
-    const board = new XiangqiBoard();
+    let board = new XiangqiBoard();
     const movesList: string[] = [];
 
     // 20 回合人类预定合法走法
@@ -73,19 +73,29 @@ describe('Xiangqi Studio — V0.3.4 卡顿回归与任务冲突专项诊断测�
 
     let completedRounds = 0;
 
-    for (let round = 0; round < 20; round++) {
+    // A legal mate can end the scripted game before the 20th reply. Verify
+    // that ending, then continue exercising the same process in a fresh game.
+    for (let attempt = 0; attempt < 40 && completedRounds < 20; attempt++) {
+      if (board.isGameOver().isOver) {
+        expect(getAllLegalMoves(board.grid, board.activeColor)).toHaveLength(0);
+        board = new XiangqiBoard();
+        movesList.length = 0;
+        sendCmd('ucinewgame');
+        sendCmd('isready');
+        await waitFor('readyok');
+      }
       expect(board.activeColor).toBe('red');
       const legalMoves = getAllLegalMoves(board.grid, 'red');
       expect(legalMoves.length).toBeGreaterThan(0);
 
       // 人类落子
-      const preferred = humanMoves[round];
+      const preferred = humanMoves[movesList.length / 2];
       const humanChoice = legalMoves.find(m => m.uci === preferred) || legalMoves[0];
       const hm = board.makeMove(humanChoice.from, humanChoice.to);
       expect(hm).not.toBeNull();
       movesList.push(humanChoice.uci);
 
-      if (board.isGameOver().isOver) break;
+      if (board.isGameOver().isOver) continue;
 
       // 验证执棋方切换为黑方 (AI)
       expect(board.activeColor).toBe('black');
@@ -109,14 +119,14 @@ describe('Xiangqi Studio — V0.3.4 卡顿回归与任务冲突专项诊断测�
       movesList.push(bestMoveUci);
 
       completedRounds++;
-      if (board.isGameOver().isOver) break;
+      if (board.isGameOver().isOver) continue;
 
       // 验证落子后顺利交还红方
       expect(board.activeColor).toBe('red');
     }
 
     sendCmd('quit');
-    expect(completedRounds).toBeGreaterThanOrEqual(15);
+    expect(completedRounds).toBe(20);
   });
 
   it('实验 B：普通对局隔离性验证：右侧开启无限分析时，对局搜索依然严格为有限时间，且落子不被锁死', async () => {

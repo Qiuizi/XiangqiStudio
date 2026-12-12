@@ -17,7 +17,7 @@ try {
   page.setDefaultTimeout(6000);
   await page.goto(server.resolvedUrls.local[0]);
   const click = selector => page.locator(selector).first().click();
-  const rooms = ['中国象棋', '国际象棋', '五子棋', '围棋', '黑白棋'];
+  const rooms = ['中国象棋', '国际象棋', '五子棋', '围棋', '黑白棋', '终极井字棋'];
   const enter = async name => {
     await page.getByRole('navigation', { name: '棋种' }).getByRole('button', { name, exact: true }).click();
     await page.locator('.board-room[aria-label="' + name + '对局"]').waitFor();
@@ -60,7 +60,8 @@ try {
       await click('[data-square="e4"]');
     } else if (index === 2) await click('[data-point="7,7"]');
     else if (index === 3) await click('[data-point="4,4"]');
-    else await click('.square.legal');
+    else if(index===4) await click('.square.legal');
+    else await click('[data-ultimate="40"]');
     const slider = page.locator('.move-navigator input[max="1"]');
     await slider.waitFor();
     await click('.move-navigator [aria-label="回看上一步"]');

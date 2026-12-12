@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ee">
-  <meta name="description" content="CEL 是 Windows 棋类工作台，支持五种棋的原生 AI 引擎、人机对弈、落子提示与逐步复盘。">
+  <meta name="description" content="CEL 是 Windows 棋类工作台，支持六种棋的原生 AI 引擎、人机对弈、落子提示与逐步复盘。">
   <meta property="og:title" content="CEL · Chess Engine Lab">
-  <meta property="og:description" content="中国象棋、国际象棋、五子棋、围棋和黑白棋。一个工作台，五套本机引擎。">
+  <meta property="og:description" content="中国象棋、国际象棋、五子棋、围棋、黑白棋和终极井字棋。内置 Ninefold，可接入五套外部原生引擎。">
   <meta property="og:image" content="https://qiuizi.github.io/CEL/images/studio/xiangqi.png">
   <link rel="canonical" href="https://qiuizi.github.io/CEL/">
   <link rel="icon" type="image/svg+xml" href="./play/xiangqi.svg">
   <link rel="stylesheet" href="./site.css?v=studio3">
   <script src="./site.js?v=studio3" defer></script>
-  <title>CEL · 五种棋，一个工作台</title>
+  <title>CEL · 六种棋，一个工作台</title>
 </head>
 <body>
   <a class="skip" href="#main">跳过导航</a>
@@ -24,16 +24,16 @@
         <a href="#start">上手</a>
         <a href="https://github.com/Qiuizi/CEL" aria-label="GitHub 仓库">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
-      <a class="nav-download" href="https://github.com/Qiuizi/CEL/releases/download/v3.0.0/CEL-3.0.0-Windows-x64-Setup.exe">下载 CEL <span aria-hidden="true">↓</span></a>
+      <a class="nav-download" href="https://github.com/Qiuizi/CEL/releases/download/v3.1.0/CEL-3.1.0-Windows-x64-Setup.exe">下载 CEL <span aria-hidden="true">↓</span></a>
     </div>
   </header>
   <main id="main">
     <section class="intro frame">
-      <p class="edition"><span></span> 3.0 · Windows 桌面版</p>
-      <h1>五种棋，<br>一个工作台。</h1>
+      <p class="edition"><span></span> 3.1 · Windows 桌面版</p>
+      <h1>六种棋，<br>一个工作台。</h1>
       <p class="lead">让完整的棋力引擎在本机运行。跟 AI 下棋、看候选走法，或沿着一条局势曲线回到关键一步。</p>
       <div class="calls">
-        <a class="cta primary" href="https://github.com/Qiuizi/CEL/releases/download/v3.0.0/CEL-3.0.0-Windows-x64-Setup.exe">
+        <a class="cta primary" href="https://github.com/Qiuizi/CEL/releases/download/v3.1.0/CEL-3.1.0-Windows-x64-Setup.exe">
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           下载 Windows x64
         </a>
@@ -50,6 +50,7 @@
             <button type="button" id="tab-gomoku" data-game="gomoku" aria-controls="board-panel">五子棋</button>
             <button type="button" id="tab-go" data-game="go" aria-controls="board-panel">围棋</button>
             <button type="button" id="tab-reversi" data-game="reversi" aria-controls="board-panel">黑白棋</button>
+            <button type="button" id="tab-ultimate" data-game="ultimate" aria-controls="board-panel">终极井字棋</button>
           </div>
         </div>
         <div id="board-panel">
@@ -76,7 +77,7 @@
         <article>
           <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28 15 14 22 22 33 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="14" r="3" fill="var(--page)" stroke="currentColor" stroke-width="1.8"/><path d="M15 22v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <h3>回到关键一步</h3>
-          <p>五种棋都能拖动进度条看过去的局面。中国象棋和国际象棋可以单独试走，不改原局。</p>
+          <p>六种棋都能拖动进度条看过去的局面。中国象棋和国际象棋可以单独试走，不改原局。</p>
         </article>
         <article>
           <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 7h26v26H7zM14 14h12v12H14zM12 3v4m8-4v4m8-4v4M12 33v4m8-4v4m8-4v4M3 12h4m-4 8h4m-4 8h4m26-16h4m-4 8h4m-4 8h4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -92,12 +93,12 @@
       </div>
       <ol>
         <li><strong>安装 CEL</strong><span>下载并运行 Windows 安装程序。</span></li>
-        <li><strong>选一种棋</strong><span>直接与身边的人下，或在「设置 → 棋类引擎」配置人机。</span></li>
-        <li><strong>配置一次引擎</strong><span>复用本机已有文件，或手动从官方来源安装；独立的引擎和权重不打包进 CEL。</span></li>
+        <li><strong>选一种棋</strong><span>同屏双人可直接开局。想跟电脑下，选「终极井字棋 → 人机」即可。</span></li>
+        <li><strong>接入其他引擎</strong><span>终极井字棋内置 Ninefold。其他五种棋的外部引擎和权重可在设置中单独配置。</span></li>
       </ol>
       <div class="quick-links">
         <a href="https://github.com/Qiuizi/CEL/blob/main/docs/engine-setup.md">引擎配置说明 ↗</a>
-        <a href="https://github.com/Qiuizi/CEL/releases/tag/v3.0.0">发行说明和 SHA-256 ↗</a>
+        <a href="https://github.com/Qiuizi/CEL/releases/tag/v3.1.0">发行说明和 SHA-256 ↗</a>
       </div>
       <p class="web-note">网页试玩无需安装，使用轻量分析或本地规则计算，不是完整桌面引擎。</p>
     </section>

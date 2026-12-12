@@ -1,0 +1,1 @@
+import{I as e,q as t}from"./_plugin-vue_export-helper-DSvI9X6G.js";var n=[{id:`normal`,label:`普通`,ms:120},{id:`hard`,label:`困难`,ms:500},{id:`expert`,label:`专家`,ms:1800}];function r(e){try{return localStorage.getItem(e)}catch{return null}}var i=`cel.ultimate.level`,a=t(n.find(e=>e.id===r(i))?.id??`hard`);e(a,e=>{try{localStorage.setItem(i,e)}catch{}});export{n,a as t};

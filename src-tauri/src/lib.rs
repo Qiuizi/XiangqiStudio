@@ -1,3 +1,5 @@
+mod ultimate;
+mod ultimate_service;
 mod egaroucid;
 mod engine;
 mod engine_setup;
@@ -259,6 +261,7 @@ pub fn run() {
         .manage(rapfi_engine)
         .manage(go_engine)
         .manage(reversi_engine)
+        .manage(ultimate_service::Service::default())
         .invoke_handler(tauri::generate_handler![
             engine_setup::engine_setup_plan,
             engine_setup::engine_setup_install,
@@ -281,7 +284,9 @@ pub fn run() {
             katago_analyze,
             katago_cancel,
             egaroucid_analyze,
-            egaroucid_cancel
+            egaroucid_cancel,
+            ultimate_service::ultimate_search,
+            ultimate_service::ultimate_cancel
         ])
         .on_window_event(move |_window, event| {
             if let tauri::WindowEvent::Destroyed = event {

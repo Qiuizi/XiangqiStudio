@@ -32,7 +32,7 @@ defineEmits<{select:[step:number]}>();
 .state-light{width:8px;height:8px;background:#368665;box-shadow:0 0 0 4px #438b6517;border-radius:50%;flex:none}
 .board-tools{gap:6px;justify-content:flex-start}
 .board-tools :deep(button){display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:34px;font-size:13px;white-space:nowrap;border-radius:9px;border:1px solid #d3dcd3;background:var(--paper-surface);color:var(--paper-ink);padding:4px 10px;cursor:pointer}
-.board-tools :deep(button:enabled:hover){background:var(--paper-wash)}
+.board-tools :deep(button:where(:enabled:hover)){background:var(--paper-wash)}
 .board-tools :deep(button[aria-pressed=true]),.board-tools :deep(button.return-live){border-color:var(--paper-accent);background:var(--paper-accent);color:white}
 .board-space{container-type:size;width:100%;height:100%;min-width:0;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
 .board-space:not(.portrait) :deep(> :first-child){width:min(100cqw,100cqh,850px);margin:auto;box-sizing:border-box}

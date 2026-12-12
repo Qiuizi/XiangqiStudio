@@ -18,6 +18,10 @@
       <circle v-for="n in 5" :key="n" :cx="n*5.5-.5" :cy="32.5-n*5.5" r="2.85" fill="currentColor" stroke="none"/>
       <circle cx="7.5" cy="12" r="3.2"/><circle cx="23.5" cy="19.5" r="3.2"/>
     </g>
+    <g v-else-if="kind==='ultimate'">
+      <path d="M11 3v26M21 3v26M3 11h26M3 21h26M4 4l4 4M8 4 4 8M14 14l4 4M18 14l-4 4"/>
+      <circle cx="26" cy="6" r="3"/><circle cx="6" cy="26" r="3"/>
+    </g>
     <g v-else>
       <circle cx="16" cy="16" r="12.5"/><path d="M7.16 24.84A12.5 12.5 0 0 1 24.84 7.16Z" fill="currentColor"/>
       <path d="m7.16 24.84 17.68-17.68"/>

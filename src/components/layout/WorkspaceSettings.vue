@@ -21,7 +21,7 @@
           </span>
         </div>
 
-        <EngineSetupCard v-if="desktop" :key="selected" :game="selected" />
+        <EngineSetupCard v-if="desktop && selected!=='ultimate'" :key="selected" :game="selected" />
         <template v-if="selected==='game'">
           <fieldset v-if="desktop" class="setting-group">
             <legend>引擎配置</legend>
@@ -109,6 +109,15 @@
           </fieldset>
         </template>
 
+        <template v-else-if="selected==='ultimate'">
+          <fieldset class="setting-group">
+            <legend>对弈</legend>
+            <label>AI 难度<select v-model="difficulty">
+              <option v-for="item in levels" :key="item.id" :value="item.id">{{ item.label }} · 每步约 {{ item.ms/1000 }} 秒</option>
+            </select></label>
+            <p class="setting-note">{{desktop?'使用内置 Rust 引擎，无需下载。':'使用独立浏览器线程搜索，不运行桌面引擎。'}} 评分只反映局势，不代表胜率。</p>
+          </fieldset>
+        </template>
         <template v-else>
           <template v-if="desktop">
             <fieldset class="setting-group">
@@ -134,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import { difficulty, levels } from '../../core/ultimate/preferences';
 import GameMark from './GameMark.vue';
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { X, ArrowUpRight } from 'lucide-vue-next';
@@ -144,10 +154,11 @@ import { STOCKFISH_WEB_FILES } from '../../core/westernChess/stockfishWeb';
 import { STOCKFISH_NATIVE_RELEASE } from '../../core/westernChess/stockfishNative';
 import { useReversiEngineSettings, useStoneEngineSettings, useWesternEngineSettings, type EngineGameId } from '../../stores/gameEnginePreferences';
 
-const props = defineProps<{ muted:boolean; desktop:boolean; initialEngine?: EngineGameId | null }>();
+type SettingsGame = EngineGameId|'ultimate';
+const props = defineProps<{ muted:boolean; desktop:boolean; initialEngine?: SettingsGame | null }>();
 const emit = defineEmits<{ close:[]; 'set-muted':[muted:boolean]; 'open-pikafish':[] }>();
 const dialog = ref<HTMLDialogElement>();
-const selected = ref<EngineGameId>(props.initialEngine ?? 'game');
+const selected = ref<SettingsGame>(props.initialEngine ?? 'game');
 watch(() => props.initialEngine, value => { if (value) selectEngine(value); });
 const western = reactive(useWesternEngineSettings(props.desktop));
 const gomoku = reactive(useStoneEngineSettings('gomoku',props.desktop));
@@ -162,6 +173,7 @@ const checkingRapfi = ref(false), rapfiNotice = ref(''), linkError = ref('');
 const panel = ref<HTMLElement>();
 const currentGameName = computed(() => gameEntries.find(entry => entry.view === selected.value)?.name ?? '中国象棋');
 const currentEngineName = computed(() => {
+  if (selected.value==='ultimate') return props.desktop ? 'CEL Ninefold · Rust' : '浏览器内置搜索';
   if (selected.value==='game') return props.desktop ? 'Pikafish' : '浏览器内置搜索';
   if (selected.value==='westernChess') return props.desktop ? 'Stockfish' : 'Stockfish Lite';
   if (selected.value==='reversi') return props.desktop && reversi.source==='egaroucid' ? 'Egaroucid' : '内置搜索';
@@ -170,6 +182,7 @@ const currentEngineName = computed(() => {
 });
 const connectionState = computed(() => {
   if (!props.desktop || selected.value==='game') return null;
+  if (selected.value==='ultimate') return { text:'已内置', ready:true };
   let ready:boolean;
   if (selected.value==='westernChess') ready=!!western.executable.trim();
   else if (selected.value==='reversi') {
@@ -182,7 +195,7 @@ const connectionState = computed(() => {
   }
   return { text:ready?'路径已填写':'待配置', ready };
 });
-function selectEngine(engine:EngineGameId) {
+function selectEngine(engine:SettingsGame) {
   selected.value=engine;
   linkError.value='';
 }
@@ -290,7 +303,7 @@ onBeforeUnmount(()=>dialog.value?.close());
   .settings-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .settings-sidebar{padding:8px 9px 3px;border-right:0;border-bottom:1px solid var(--line)}
   .settings-sidebar h3{margin:0 2px 4px}
-  .game-list{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .game-list{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
   .game-list button{min-height:31px;text-align:center;padding:0 1px;font-size:12px}
   .setting-line{align-self:flex-end;padding:5px 1px 3px;border:0;margin-top:3px}
   .settings-body{padding:14px 11px 13px;scrollbar-gutter:auto}
@@ -305,4 +318,5 @@ onBeforeUnmount(()=>dialog.value?.close());
  .game-list button{display:grid;justify-items:center;gap:4px;padding:5px 1px}
  .game-list button svg{width:18px;height:18px}
 }
+@media(max-width:510px){.game-list{grid-template-columns:repeat(3,minmax(0,1fr))}.game-list button{display:flex;justify-content:center;min-height:30px;gap:4px}.game-list button svg{width:15px;height:15px}}
 </style>

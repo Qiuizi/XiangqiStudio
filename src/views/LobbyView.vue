@@ -43,6 +43,7 @@ const editions={
   westernChess:{title:'Chess',size:'8 × 8',detail:'对局、复盘与分支试走'},
   gomoku:{title:'Gomoku',size:'15 × 15',detail:'黑先，五子连线获胜'},
   go:{title:'Go',size:'9 / 13 / 19 路',detail:'提子、停一手与终局计分'},
+  ultimate:{title:'Ultimate Tic-Tac-Toe',size:'3 × 3 · 9 盘',detail:'一格定去向，三盘连线获胜'},
   reversi:{title:'Reversi',size:'8 × 8',detail:'夹住对方棋子，翻转颜色'},
 } as const;
 const active=ref(gameEntries.find(e=>e.view===props.lastView)?.view ?? 'game');
@@ -80,6 +81,7 @@ h1{font:680 clamp(29px,3.1vw,42px)/1.23 var(--ui-font);padding-left:14px}
 .exhibit[data-kind=westernChess]{--bg:#44372f}
 .exhibit[data-kind=go]{--bg:#293a45}
 .exhibit[data-kind=gomoku]{--bg:#524034}
+.exhibit[data-kind=ultimate]{--bg:#254939}
 .exhibit[data-kind=reversi]{--bg:#153b32}
 .exhibit::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 15% 0%,#ffffff16,transparent 75%),linear-gradient(135deg,transparent 50%,#0002);z-index:-1}
 .exhibit-top,.caption{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:26px 30px}
@@ -109,4 +111,7 @@ h1{font:680 clamp(29px,3.1vw,42px)/1.23 var(--ui-font);padding-left:14px}
  .exhibit-top{display:none}.art{min-height:0}.caption{padding:6px 16px 14px}.caption h2{font-size:20px}.caption span{font-size:12px}
  .enter{min-height:35px;padding:0 10px}
 }
+@media(min-width:721px) and (max-height:760px){.gallery{padding-block:17px}.room{min-height:61px;padding-block:6px}.shelf{gap:15px;padding-block:5px}}
+@media(min-width:640px) and (max-height:560px){.room{min-height:42px;padding-block:3px}.shelf{gap:6px}.room .label span{display:none}}
+@media(max-width:440px){.room .label span{font-size:11px}.room{gap:10px;padding-inline:10px}.room .label{gap:6px}}
 </style>
