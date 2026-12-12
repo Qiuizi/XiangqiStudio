@@ -1,22 +1,11 @@
 // One-shot native Piskvork adapter. No shell/command-string interpretation.
 use serde::{Deserialize, Serialize};
-use std::{
-    path::PathBuf,
-    process::Stdio,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::Command,
-    sync::oneshot,
-    time::timeout,
-};
-type Active = Option<(u64, Option<oneshot::Sender<()>>)>;
+use std::{path::PathBuf, time::Duration};
+use crate::native_session::{self, Budget, Control, NativeProcess, Requests};
+use crate::native_analysis::{Candidate, Evaluation, Metric, Probability, Side};
+
 #[derive(Clone, Default)]
-pub struct RapfiService {
-    active: Arc<Mutex<Active>>,
-}
+pub struct RapfiService { requests: Requests<u64> }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RapfiPoint {
     pub x: usize,
@@ -82,31 +71,11 @@ impl RapfiLimits {
     }
 }
 
-// This lock is held for a tiny bookkeeping operation only, never over await.
-// Clear it on cancellation, timeout, and dropped callers alike.
-struct ActiveRequest<'a>(&'a Mutex<Active>);
-
-impl Drop for ActiveRequest<'_> {
-    fn drop(&mut self) {
-        if let Ok(mut active) = self.0.lock() {
-            *active = None;
-        }
-    }
-}
-
 impl RapfiService {
     pub async fn cancel(&self, id: Option<u64>) {
-        let Ok(mut active) = self.active.lock() else {
-            return;
-        };
-        if let Some((actual, sender)) = active.as_mut() {
-            if id.is_none() || id == Some(*actual) {
-                if let Some(tx) = sender.take() {
-                    let _ = tx.send(());
-                }
-            }
-        }
+        self.requests.signal(id.as_ref(), Control::Cancel);
     }
+    pub fn close(&self) { self.requests.close(); }
 
     pub async fn best_move(
         &self,
@@ -158,21 +127,9 @@ impl RapfiService {
         {
             return Err("Windows 请选择官方 Rapfi .exe，不是压缩包。".into());
         }
-        let (tx, mut rx) = oneshot::channel();
-        {
-            let mut active = self.active.lock().map_err(|_| "Rapfi 请求状态不可用。")?;
-            if active.is_some() {
-                return Err("上一条 Rapfi 计算仍在结束，请重试。".into());
-            }
-            *active = Some((request_id, Some(tx)));
-        }
-        let _active = ActiveRequest(&self.active);
-        tokio::select! {
-            biased;
-            _ = &mut rx => Err("Rapfi 请求已取消。".into()),
-            result = timeout(deadline, run(path, &grid, &moves, &options, multi_pv)) =>
-                result.unwrap_or_else(|_| Err("Rapfi 未在设定用时和启动宽限内返回；请检查引擎版本和配套文件。".into()))
-        }
+        let mut lease = self.requests.begin(request_id, 1, "上一条 Rapfi 计算仍在结束，请重试。", "Rapfi 请求已取消。")?;
+        native_session::guarded(&mut lease.control, Budget::new(deadline), run(path, &grid, &moves, &options, multi_pv),
+            "Rapfi 请求已取消。", "Rapfi 未在设定用时和启动宽限内返回；请检查引擎版本和配套文件。").await
     }
 }
 fn position(moves: &[RapfiPoint]) -> Result<Vec<Vec<u8>>, String> {
@@ -323,24 +280,10 @@ async fn run(
     options: &str,
     multi_pv: Option<u8>,
 ) -> Result<RapfiAnalysis, String> {
-    let mut cmd = Command::new(&path);
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    if let Some(dir) = path.parent() {
-        cmd.current_dir(dir);
-    }
-    #[cfg(windows)]
-    cmd.creation_flags(0x08000000);
-    let mut child = cmd.spawn().map_err(|e| format!("无法启动 Rapfi：{e}"))?;
-    let mut input = child.stdin.take().ok_or("无法打开 Rapfi 输入。")?;
-    let mut lines = BufReader::new(child.stdout.take().ok_or("无法打开 Rapfi 输出。")?).lines();
+    let NativeProcess { child, mut input, output:mut lines, .. } =
+        NativeProcess::spawn("Rapfi", &path, [] as [&str;0], 128*1024, false)?;
     let result = async {
-        input
-            .write_all(b"ABOUT\n")
-            .await
-            .map_err(|e| e.to_string())?;
+        native_session::write_command("Rapfi", &mut input, b"ABOUT\n").await?;
         loop {
             let s = lines
                 .next_line()
@@ -357,10 +300,7 @@ async fn run(
                 return Err("Rapfi 不支持或未响应 Piskvork 协议。".into());
             }
         }
-        input
-            .write_all(b"START 15\n")
-            .await
-            .map_err(|e| e.to_string())?;
+        native_session::write_command("Rapfi", &mut input, b"START 15\n").await?;
         loop {
             let s = lines
                 .next_line()
@@ -374,10 +314,7 @@ async fn run(
                 return Err(format!("Rapfi 不支持 15 路：{s}"));
             }
         }
-        input
-            .write_all(options.as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
+        native_session::write_command("Rapfi", &mut input, options.as_bytes()).await?;
         let position = if let Some(count) = multi_pv {
             let board = board_message(moves);
             format!("YXSHOWINFO\nINFO show_detail 2\nYX{board}YXNBEST {count}\n")
@@ -387,10 +324,7 @@ async fn run(
             board_message(moves)
         };
         let mut pv = Candidates::default();
-        input
-            .write_all(position.as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
+        native_session::write_command("Rapfi", &mut input, position.as_bytes()).await?;
         loop {
             let s = lines
                 .next_line()
@@ -408,6 +342,19 @@ async fn run(
                 {
                     candidates[..=index].rotate_right(1);
                 }
+                let side = if moves.len() % 2 == 0 { Side::Black } else { Side::White };
+                let candidates = candidates.into_iter().map(|item| {
+                    let report = Candidate {
+                        action: RapfiPoint { x: item.x, y: item.y }, depth_or_visits: item.depth,
+                        evaluation: Evaluation::new(side, item.score.map(Metric::EngineScore), item.winrate.and_then(Probability::new)),
+                        line: item.line,
+                    };
+                    RapfiCandidate {
+                        x: report.action.x, y: report.action.y, depth: report.depth_or_visits,
+                        score: match report.evaluation.metric { Some(Metric::EngineScore(n)) => Some(n), _ => None },
+                        winrate: report.evaluation.win.map(Probability::get), line: report.line,
+                    }
+                }).collect();
                 return Ok(RapfiAnalysis {
                     best_move,
                     candidates,
@@ -431,12 +378,13 @@ async fn run(
         }
     }
     .await;
-    let _ = child.kill().await;
+    child.reap().await;
     result
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::time::timeout;
     #[test]
     fn board_relative_to_side_and_strict_coordinate_parse() {
         let moves = vec![RapfiPoint { x: 2, y: 5 }];

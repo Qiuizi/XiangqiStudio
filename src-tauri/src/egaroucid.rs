@@ -1,50 +1,20 @@
 // Official Egaroucid for Console protocol, separate process with its original resources.
 // Version 7.8.2: mode 3, setboard <64 cells> <side>, level N, quiet go and ranked hint N table.
 use serde::Serialize;
-use std::{
-    collections::{HashMap, VecDeque},
-    path::{Path, PathBuf},
-    process::Stdio,
-    sync::{Arc, Mutex as StdMutex},
-    time::{Duration, Instant},
-};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
-    sync::{oneshot, Mutex},
-    time::timeout,
-};
+use std::{path::{Path, PathBuf}, sync::Arc, time::{Duration, Instant}};
+use tokio::{process::ChildStdin, sync::Mutex};
+use crate::native_session::{self, Budget, Control, NativeChild, NativeOutput, NativeProcess, Requests};
+use crate::native_analysis::{Candidate, Evaluation, Metric, Side as Viewpoint};
 
 const CANCELLED: &str = "黑白棋分析已取消。";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_LINE: u64 = 1_024;
+const MAX_LINE: usize = 1_024;
 
 #[derive(Clone, Default)]
 pub struct EgaroucidService {
-    requests: Arc<StdMutex<Requests>>,
+    requests: Requests<String>,
     session: Arc<Mutex<Option<Session>>>,
 }
-
-#[derive(Default)]
-struct Requests {
-    running: HashMap<String, oneshot::Sender<()>>,
-    // IPC may deliver cancellation before the request is registered. Bound abandoned IDs.
-    early_cancel: VecDeque<String>,
-}
-
-struct Registration<'a> {
-    requests: &'a StdMutex<Requests>,
-    id: &'a str,
-}
-
-impl Drop for Registration<'_> {
-    fn drop(&mut self) {
-        if let Ok(mut requests) = self.requests.lock() {
-            requests.running.remove(self.id);
-        }
-    }
-}
-
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct EgaroucidAnalysis {
     #[serde(rename = "move")]
@@ -58,6 +28,15 @@ pub struct EgaroucidCandidate {
     #[serde(rename = "move")]
     pub index: usize,
     pub score: i16,
+}
+
+impl EgaroucidCandidate {
+    fn black_relative(index: usize, disc_difference: i16) -> Self {
+        let report = Candidate { action: index, depth_or_visits: None, line: Vec::new(),
+            evaluation: Evaluation::new(Viewpoint::Black, Some(Metric::Discs(disc_difference)), None) };
+        let Some(Metric::Discs(score)) = report.evaluation.metric else { unreachable!("console score is discs") };
+        Self { index: report.action, score }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -124,58 +103,29 @@ impl EgaroucidService {
                 candidates: Vec::new(),
             });
         }
-        let (tx, mut cancel) = oneshot::channel();
-        {
-            let mut requests = self.requests.lock().map_err(|_| "黑白棋请求状态不可用。")?;
-            if let Some(index) = requests
-                .early_cancel
-                .iter()
-                .position(|id| id == &request_id)
-            {
-                requests.early_cancel.remove(index);
-                return Err(CANCELLED.into());
-            }
-            if requests.running.contains_key(&request_id) {
-                return Err("黑白棋请求编号重复。".into());
-            }
-            requests.running.insert(request_id.clone(), tx);
-        }
-        let _registration = Registration {
-            requests: &self.requests,
-            id: &request_id,
-        };
-        let started = tokio::time::Instant::now();
-        let budget = Duration::from_millis(timeout_ms);
-        let mut slot = tokio::select! {
-            biased;
-            _ = &mut cancel => return Err(CANCELLED.into()),
-            value = timeout(budget, self.session.lock()) =>
-                value.map_err(|_| "等待 Egaroucid 超时。")?,
-        };
-        let remaining = budget.saturating_sub(started.elapsed());
+        let mut lease = self.requests.begin(request_id, 8, "黑白棋已有相同请求或排队已满。", CANCELLED)?;
+        let budget = Budget::new(Duration::from_millis(timeout_ms));
+        let mut slot = native_session::guarded(&mut lease.control, budget, async { Ok(self.session.lock().await) },
+            CANCELLED, "等待 Egaroucid 超时。").await?;
         let mut process = slot.take();
-        let result = tokio::select! {
-            biased;
-            _ = &mut cancel => Err(CANCELLED.into()),
-            result = timeout(remaining, async {
-                let path = check_path(&executable)?;
-                let reusable = match process.as_mut() {
-                    Some(session) if session.path == path => session.child.try_wait().ok() == Some(None),
-                    _ => false,
-                };
-                if !reusable {
-                    // Drop the old child before allocating the next engine's full weights.
-                    drop(process.take());
-                    process = Some(Session::open(path).await?);
-                }
-                let session = process.as_mut().ok_or("Egaroucid 未启动。")?;
-                if candidate_count == 1 {
-                    session.analyze(board, side, level).await
-                } else {
-                    session.hints(board, side, level, legal_count.min(usize::from(candidate_count))).await
-                }
-            }) => result.unwrap_or_else(|_| Err("Egaroucid 分析超时。请降低等级或延长时限。".into())),
-        };
+        let result = native_session::guarded(&mut lease.control, budget, async {
+            let path = check_path(&executable)?;
+            let reusable = match process.as_mut() {
+                Some(session) if session.path == path => session.child.is_alive(),
+                _ => false,
+            };
+            if !reusable {
+                // Do not retain an old instance when loading full new weights.
+                drop(process.take());
+                process = Some(Session::open(path).await?);
+            }
+            let session = process.as_mut().ok_or("Egaroucid 未启动。")?;
+            if candidate_count == 1 {
+                session.analyze(board, side, level).await
+            } else {
+                session.hints(board, side, level, legal_count.min(usize::from(candidate_count))).await
+            }
+        }, CANCELLED, "Egaroucid 分析超时。请降低等级或延长时限。").await;
         if result.is_ok() {
             if let Some(session) = process.as_mut() {
                 session.last_used = Instant::now();
@@ -193,6 +143,8 @@ impl EgaroucidService {
                     }
                 }
             });
+        } else if let Some(session) = process.take() {
+            session.child.reap().await;
         }
         // On any error, timeout or cancellation, the process is discarded: no next call can
         // consume a stale line. kill_on_drop also covers a dropped invoke during search.
@@ -200,29 +152,14 @@ impl EgaroucidService {
     }
 
     pub fn cancel(&self, id: &str) {
-        if id.is_empty() || id.len() > 100 {
-            return;
-        }
-        if let Ok(mut requests) = self.requests.lock() {
-            if let Some(tx) = requests.running.remove(id) {
-                let _ = tx.send(());
-            }
-            if !requests.early_cancel.iter().any(|seen| seen == id) {
-                if requests.early_cancel.len() == 128 {
-                    requests.early_cancel.pop_front();
-                }
-                requests.early_cancel.push_back(id.into());
-            }
+        if !id.is_empty() && id.len() <= 100 {
+            self.requests.signal(Some(&id.to_owned()), Control::Cancel);
         }
     }
 
     pub async fn close(&self) {
-        if let Ok(mut requests) = self.requests.lock() {
-            for (_, tx) in requests.running.drain() {
-                let _ = tx.send(());
-            }
-        }
-        drop(self.session.lock().await.take());
+        self.requests.close();
+        if let Some(session) = self.session.lock().await.take() { session.child.reap().await; }
     }
 }
 
@@ -251,29 +188,16 @@ fn check_path(value: &str) -> Result<PathBuf, String> {
 
 struct Session {
     path: PathBuf,
-    child: Child,
+    child: NativeChild,
     input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    output: NativeOutput,
     last_used: Instant,
 }
 
 impl Session {
     async fn open(path: PathBuf) -> Result<Self, String> {
-        let mut command = Command::new(&path);
-        command
-            .args(["-mode", "3", "-quiet", "-showvalue"])
-            .current_dir(path.parent().ok_or("Egaroucid 路径无效。")?)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        #[cfg(windows)]
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        let mut child = command
-            .spawn()
-            .map_err(|e| format!("无法启动 Egaroucid：{e}"))?;
-        let input = child.stdin.take().ok_or("无法打开 Egaroucid 输入。")?;
-        let output = BufReader::new(child.stdout.take().ok_or("无法打开 Egaroucid 输出。")?);
+        let NativeProcess { child, input, output, .. } = NativeProcess::spawn("Egaroucid", &path,
+            ["-mode", "3", "-quiet", "-showvalue"], MAX_LINE, false)?;
         let mut session = Self {
             path,
             child,
@@ -295,30 +219,12 @@ impl Session {
     }
 
     async fn write(&mut self, commands: &str) -> Result<(), String> {
-        self.input
-            .write_all(commands.as_bytes())
-            .await
-            .map_err(|_| "无法向 Egaroucid 发送分析请求。")?;
-        self.input
-            .flush()
-            .await
-            .map_err(|_| "无法向 Egaroucid 发送分析请求。".into())
+        native_session::write_command("Egaroucid", &mut self.input, commands.as_bytes()).await
     }
 
     async fn line(&mut self) -> Result<String, String> {
-        let mut line = String::new();
-        let count = (&mut self.output)
-            .take(MAX_LINE)
-            .read_line(&mut line)
-            .await
-            .map_err(|_| "无法读取 Egaroucid 输出。")?;
-        if count == 0 {
-            return Err("Egaroucid 已退出，请检查控制台版本和资源。".into());
-        }
-        if !line.ends_with('\n') {
-            return Err("Egaroucid 输出行无效。".into());
-        }
-        Ok(line.trim().into())
+        self.output.next_line().await.map_err(|e| format!("无法读取 Egaroucid 输出：{e}"))?
+            .map(|line| line.trim().into()).ok_or("Egaroucid 已退出，请检查控制台版本和资源。".into())
     }
 
     async fn analyze(
@@ -340,7 +246,7 @@ impl Session {
         Ok(EgaroucidAnalysis {
             best_move: Some(best_move),
             score: Some(score),
-            candidates: vec![EgaroucidCandidate { index: best_move, score }],
+            candidates: vec![EgaroucidCandidate::black_relative(best_move, score)],
         })
     }
 
@@ -368,7 +274,7 @@ impl Session {
             if !legal_move(board, index, side) || candidates.iter().any(|candidate| candidate.index == index) {
                 return Err("Egaroucid 返回了非法或重复的建议。".into());
             }
-            candidates.push(EgaroucidCandidate { index, score });
+            candidates.push(EgaroucidCandidate::black_relative(index, score));
         }
         Ok(EgaroucidAnalysis {
             best_move: candidates.first().map(|candidate| candidate.index),

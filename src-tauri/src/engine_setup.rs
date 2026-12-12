@@ -106,13 +106,11 @@ pub(crate) struct Plan {
 
 fn root_for(app: &AppHandle) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    if let Some(dir) = exe.parent() {
-        if dir
-            .file_name()
-            .is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case("engines"))
-        {
-            return Ok(dir.to_path_buf());
-        }
+    // Besides the original portable layout, allow a single version folder
+    // under the shared engines directory. Do not traverse arbitrary ancestors.
+    if let Some(dir) = exe.parent().into_iter().chain(exe.parent().and_then(Path::parent)).find(|dir|
+        dir.file_name().is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("engines"))) {
+        return Ok(dir.to_path_buf());
     }
     Ok(app
         .path()
@@ -456,30 +454,13 @@ pub(crate) async fn engine_setup_probe_uci(
     if !path.is_absolute() || !plain(&path, false) {
         return Err("未找到有效的引擎文件。".into());
     }
-    use std::process::Stdio;
-    use tokio::{
-        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-        process::Command,
-        time::{timeout, Duration},
-    };
-    let mut cmd = Command::new(&path);
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(0x08000000);
-    }
-    let mut child = cmd
-        .current_dir(path.parent().ok_or("无效程序路径")?)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let mut tx = child.stdin.take().ok_or("无法连接引擎输入")?;
-    let mut lines = BufReader::new(child.stdout.take().ok_or("无法连接引擎输出")?).lines();
+    use crate::native_session::{self, NativeProcess};
+    use tokio::time::{timeout, Duration};
+    let NativeProcess { child, input:mut tx, output: mut lines, .. } =
+        NativeProcess::spawn(spec.id, &path, [] as [&str;0], 128*1024, false)?;
     let result = timeout(Duration::from_secs(22), async {
         let mut name_ok = false;
-        tx.write_all(b"uci\n").await.map_err(|e| e.to_string())?;
+        native_session::write_command(spec.id, &mut tx, b"uci\n").await?;
         while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
             if line.starts_with("id name ") && line.to_ascii_lowercase().contains(spec.id) {
                 name_ok = true;
@@ -491,9 +472,7 @@ pub(crate) async fn engine_setup_probe_uci(
         if !name_ok {
             return Err("该程序没有报告预期的引擎名称。".to_string());
         }
-        tx.write_all(b"setoption name Threads value 1\nsetoption name Hash value 16\nisready\n")
-            .await
-            .map_err(|e| e.to_string())?;
+        native_session::write_command(spec.id, &mut tx, b"setoption name Threads value 1\nsetoption name Hash value 16\nisready\n").await?;
         let mut ready = false;
         while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
             if line.trim() == "readyok" {
@@ -504,9 +483,7 @@ pub(crate) async fn engine_setup_probe_uci(
         if !ready {
             return Err("引擎未就绪。".into());
         }
-        tx.write_all(b"position startpos\ngo movetime 450\n")
-            .await
-            .map_err(|e| e.to_string())?;
+        native_session::write_command(spec.id, &mut tx, b"position startpos\ngo movetime 450\n").await?;
         while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
             if let Some(m) = line
                 .strip_prefix("bestmove ")
@@ -533,6 +510,6 @@ pub(crate) async fn engine_setup_probe_uci(
         Err("引擎未返回走法，可能缺少配套权重。".into())
     })
     .await;
-    let _ = child.kill().await;
+    child.reap().await;
     result.map_err(|_| "引擎自检超时，未更改原配置。".to_string())?
 }

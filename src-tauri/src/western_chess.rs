@@ -1,19 +1,9 @@
 // Full native Stockfish. This transport never routes moves into Pikafish.
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::process::Stdio;
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::{
-    io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
-    process::{ChildStdin, Command},
-    sync::{watch, Mutex},
-    time::{sleep_until, timeout, Instant},
-};
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Control { Continue, Finish, Cancel }
-type ActiveSearch = Option<(u64, watch::Sender<Control>)>;
+use tokio::{process::ChildStdin, sync::watch, time::{sleep_until, timeout, Instant}};
+use crate::native_session::{self, Control, NativeOutput, NativeProcess, Requests};
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,29 +20,19 @@ pub struct StockfishOptions {
 
 #[derive(Clone, Default)]
 pub struct StockfishService {
-    active: Arc<Mutex<ActiveSearch>>,
+    requests: Requests<u64>,
 }
 
 impl StockfishService {
-    async fn control(&self, request_id: Option<u64>, next: Control) {
-        let active = self.active.lock().await;
-        if let Some((id, control)) = active.as_ref() {
-            if request_id.is_none() || request_id == Some(*id) {
-                control.send_if_modified(|old| {
-                    if *old == Control::Cancel || *old == next { false }
-                    else { *old = next; true }
-                });
-            }
-        }
-    }
-
     pub async fn cancel(&self, request_id: Option<u64>) {
-        self.control(request_id, Control::Cancel).await;
+        self.requests.signal(request_id.as_ref(), Control::Cancel);
     }
 
     pub async fn finish(&self, request_id: u64) {
-        self.control(Some(request_id), Control::Finish).await;
+        self.requests.signal(Some(&request_id), Control::Finish);
     }
+
+    pub fn close(&self) { self.requests.close(); }
 
     // Compatibility for old desktop UI. New UI uses search() and never weakens the engine.
     pub async fn best_move(
@@ -79,17 +59,9 @@ impl StockfishService {
         if !path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
             return Err("Windows 需要 Stockfish .exe，而不是 ZIP 或文件夹。".into());
         }
-        let (sender, receiver) = watch::channel(Control::Continue);
-        {
-            let mut active = self.active.lock().await;
-            if active.is_some() {
-                return Err("上一条 Stockfish 搜索还在结束，请稍后重试。".into());
-            }
-            *active = Some((request_id, sender));
-        }
-        let result = run_stockfish(path, &position, options, receiver, on_info).await;
-        *self.active.lock().await = None;
-        result
+        let lease = self.requests.begin(request_id, 1,
+            "上一条 Stockfish 搜索还在结束，请稍后重试。", "Stockfish 搜索已取消。")?;
+        run_stockfish(path, &position, options, lease.control.clone(), on_info).await
     }
 }
 
@@ -144,9 +116,9 @@ fn is_uci_move(m: &str) -> bool {
 }
 
 async fn send(input: &mut ChildStdin, text: &str) -> Result<(), String> {
-    input.write_all(text.as_bytes()).await.map_err(|e| format!("写入 Stockfish 失败：{e}"))
+    native_session::write_command("Stockfish", input, text.as_bytes()).await
 }
-async fn line<R: AsyncBufRead + Unpin>(lines: &mut Lines<R>) -> Result<String, String> {
+async fn line(lines: &mut NativeOutput) -> Result<String, String> {
     lines.next_line().await.map_err(|e| format!("读取 Stockfish 失败：{e}"))?
         .ok_or_else(|| "Stockfish 进程提前退出。请核对系统、CPU 架构；可尝试官方 universal 构建。".into())
 }
@@ -182,8 +154,8 @@ fn engine_error(text: &str) -> Option<String> {
         Some(format!("Stockfish：{text}"))
     } else { None }
 }
-async fn prepare<R: AsyncBufRead + Unpin>(
-    input: &mut ChildStdin, lines: &mut Lines<R>, options: &StockfishOptions,
+async fn prepare(
+    input: &mut ChildStdin, lines: &mut NativeOutput, options: &StockfishOptions,
     on_info: impl Fn(String),
 ) -> Result<(), String> {
     send(input, "uci\n").await?;
@@ -236,14 +208,9 @@ async fn run_stockfish(
     if options.move_time_ms == Some(0) {
         return Err("请填写大于零的限时，或选择手动停止。".into());
     }
-    let mut command = Command::new(&path);
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
-    if let Some(dir) = path.parent() { command.current_dir(dir); }
-    #[cfg(windows)]
-    command.creation_flags(0x08000000);
-    let mut child = command.spawn().map_err(|e| format!("无法运行 Stockfish 可执行文件：{e}"))?;
-    let mut input = child.stdin.take().ok_or("无法打开 Stockfish 输入。")?;
-    let mut lines = BufReader::new(child.stdout.take().ok_or("无法打开 Stockfish 输出。")?).lines();
+    if *control.borrow() == Control::Cancel { return Err("Stockfish 搜索已取消。".into()); }
+    let NativeProcess { child, mut input, output:mut lines, .. } =
+        NativeProcess::spawn("Stockfish", &path, [] as [&str;0], 128*1024, false)?;
 
     let result = async {
         {
@@ -296,18 +263,21 @@ async fn run_stockfish(
                         return if is_uci_move(best) { Ok(best.to_owned()) }
                             else { Err("Stockfish 没有返回有效走法（如局面已终局）。".into()) };
                     }
-                    if line.starts_with("info depth ") { on_info(line.to_owned()); }
+                    if let Some(frame) = crate::native_analysis::UciFrame::parse(line) {
+                        on_info(frame.text().to_owned());
+                    }
                 },
             }
         }
     }.await;
-    let _ = child.kill().await; // Reap on error, cancellation, or completion.
+    child.reap().await;
     result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn validates_only_orthodox_uci_moves() {
@@ -351,7 +321,7 @@ mod tests {
         let mv = timeout(Duration::from_secs(5), task).await.unwrap().unwrap().unwrap();
         assert!(is_uci_move(&mv));
         assert!(log.lock().unwrap().iter().any(|line| line == "id name Stockfish 19"));
-        assert!(service.active.lock().await.is_none());
+        assert!(service.requests.is_idle());
     }
 
     #[cfg(unix)]
@@ -366,14 +336,14 @@ mod tests {
         let executable = path.to_string_lossy().into_owned();
         let task = tokio::spawn(async move { other.search(executable, vec![], StockfishOptions::default(), 4, |_| {}).await });
         timeout(Duration::from_secs(2), async {
-            while service.active.lock().await.is_none() { tokio::task::yield_now().await; }
+            while service.requests.is_idle() { tokio::task::yield_now().await; }
         }).await.unwrap();
         service.cancel(Some(3)).await;
         assert!(!task.is_finished());
         service.cancel(Some(4)).await;
         let result = timeout(Duration::from_secs(2), task).await.unwrap().unwrap();
         assert!(result.unwrap_err().contains("取消"));
-        assert!(service.active.lock().await.is_none());
+        assert!(service.requests.is_idle());
         std::fs::remove_file(path).unwrap();
     }
 }

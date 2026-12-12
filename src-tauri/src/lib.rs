@@ -2,6 +2,8 @@ mod egaroucid;
 mod engine;
 mod engine_setup;
 mod katago;
+mod native_session;
+mod native_analysis;
 mod rapfi;
 mod western_chess;
 #[cfg(target_os = "windows")]
@@ -27,6 +29,7 @@ async fn start_engine(
 
 #[tauri::command]
 async fn search_position(
+    app: AppHandle,
     state: State<'_, SharedEngine>,
     fen: String,
     moves: Vec<String>,
@@ -39,6 +42,7 @@ async fn search_position(
     multi_pv_override: Option<u8>,
 ) -> Result<u64, String> {
     search_position_internal(
+        app,
         state.inner().clone(),
         fen,
         moves,
@@ -54,8 +58,8 @@ async fn search_position(
 }
 
 #[tauri::command]
-async fn stop_search(state: State<'_, SharedEngine>) -> Result<(), String> {
-    stop_search_internal(state.inner().clone()).await
+async fn stop_search(app: AppHandle, state: State<'_, SharedEngine>) -> Result<(), String> {
+    stop_search_internal(app, state.inner().clone()).await
 }
 
 #[tauri::command]
@@ -79,10 +83,11 @@ async fn get_engine_options(state: State<'_, SharedEngine>) -> Result<Vec<UciOpt
 
 #[tauri::command]
 async fn set_engine_options(
+    app: AppHandle,
     state: State<'_, SharedEngine>,
     options: Vec<(String, String)>,
 ) -> Result<(), String> {
-    set_engine_options_internal(state.inner().clone(), options).await
+    set_engine_options_internal(app, state.inner().clone(), options).await
 }
 
 #[tauri::command]
@@ -287,10 +292,10 @@ pub fn run() {
                 let go_engine = go_exit.clone();
                 let reversi_engine = reversi_exit.clone();
                 tauri::async_runtime::spawn(async move {
-                    rapfi_engine.cancel(None).await;
-                    go_engine.cancel(None).await;
+                    rapfi_engine.close();
+                    go_engine.close();
+                    chess_engine.close();
                     reversi_engine.close().await;
-                    chess_engine.cancel(None).await;
                     let _ = stop_engine_internal(state_clone).await;
                 });
             }

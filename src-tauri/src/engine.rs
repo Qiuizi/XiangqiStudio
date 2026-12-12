@@ -1,20 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::{watch, Mutex, Notify};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
+use tokio::process::ChildStdin;
+use crate::native_session::{self, NativeChild, NativeProcess};
+use crate::native_analysis::{uci_score, Metric};
+use tokio::sync::{watch, Mutex};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UciOptionMeta {
@@ -74,13 +68,15 @@ pub enum SearchPhase {
 #[derive(Debug, Clone)]
 pub struct ActiveSearch {
     pub search_id: u64,
+    ticket: u64,
     pub is_ai_move: bool,
     pub aborted: bool,
     pub ranked_guide: bool,
 }
 
 pub struct EngineState {
-    pub child: Option<Child>,
+    child: Option<NativeChild>,
+    operations: Arc<Mutex<()>>,
     pub stdin: Option<ChildStdin>,
     pub engine_path: Option<PathBuf>,
     pub nnue_path: Option<PathBuf>,
@@ -94,7 +90,7 @@ pub struct EngineState {
     pub engine_author: String,
     pub current_search_id: u64,
     pub active_search: Option<ActiveSearch>,
-    pub stop_notify: Arc<Notify>,
+    search_expiry: Option<tokio::task::JoinHandle<()>>,
     pub options: Vec<UciOptionMeta>,
     pub current_options_map: HashMap<String, String>,
 }
@@ -108,6 +104,7 @@ impl EngineState {
         let (phase_tx, phase_rx) = watch::channel(SearchPhase::Idle);
         Self {
             child: None,
+            operations: Arc::new(Mutex::new(())),
             stdin: None,
             engine_path: None,
             nnue_path: None,
@@ -121,7 +118,7 @@ impl EngineState {
             engine_author: "the Pikafish developers".to_string(),
             current_search_id: 0,
             active_search: None,
-            stop_notify: Arc::new(Notify::new()),
+            search_expiry: None,
             options: Vec::new(),
             current_options_map: HashMap::new(),
         }
@@ -366,6 +363,59 @@ fn resolve_engine_paths(app: Option<&AppHandle>, custom_path: Option<&str>) -> R
     Ok((target_path, valid_nnue.then(|| clean_path(nnue_path))))
 }
 
+async fn operation(state: &SharedEngine) -> tokio::sync::OwnedMutexGuard<()> {
+    let gate = state.lock().await.operations.clone();
+    gate.lock_owned().await
+}
+
+impl EngineState {
+    fn disconnect(&mut self) -> Option<NativeChild> {
+        self.generation = self.generation.wrapping_add(1);
+        self.ready = false;
+        self.is_searching = false;
+        self.active_search = None;
+        self.stdin = None;
+        self.search_phase = SearchPhase::Idle;
+        let _ = self.phase_tx.send(SearchPhase::Idle);
+        if let Some(timer) = self.search_expiry.take() { timer.abort(); }
+        self.child.take()
+    }
+}
+
+async fn retire(app: &AppHandle, mut state: tokio::sync::MutexGuard<'_, EngineState>) {
+    let child = state.disconnect();
+    let _ = app.emit("engine-status", "stopped");
+    drop(state);
+    if let Some(child) = child { child.reap().await; }
+}
+
+// Enforce the previous search's terminal message before reusing the pipe.
+async fn drain_search(app: &AppHandle, shared: &SharedEngine) -> Result<(), String> {
+    let (generation, rx) = {
+        let mut state = shared.lock().await;
+        if state.search_phase == SearchPhase::Idle { return Ok(()); }
+        if state.search_phase == SearchPhase::Searching {
+            if let Some(active) = state.active_search.as_mut() { active.aborted = true; }
+            state.search_phase = SearchPhase::Stopping;
+            let _ = state.phase_tx.send(SearchPhase::Stopping);
+            if let Some(stdin) = state.stdin.as_mut() {
+                if let Err(e) = native_session::write_command("Pikafish", stdin, b"stop\n").await {
+                    retire(app, state).await;
+                    return Err(e);
+                }
+            }
+        }
+        (state.generation, state.phase_rx.clone())
+    };
+    if wait_for_idle(rx, Duration::from_millis(1500)).await.is_ok() { return Ok(()); }
+    let state = shared.lock().await;
+    if state.generation == generation && state.search_phase != SearchPhase::Idle {
+        retire(app, state).await;
+        return Err("Pikafish 未确认停止，已关闭该引擎实例。请重新连接后重试。".into());
+    }
+    Ok(())
+}
+
 pub async fn start_engine_internal(
     app: AppHandle,
     shared: SharedEngine,
@@ -374,78 +424,46 @@ pub async fn start_engine_internal(
     // Invalid external paths must not interrupt an already-running engine.
     let (target_path, nnue_path) = resolve_engine_paths(Some(&app), custom_path.as_deref())?;
     let external = custom_path.is_some();
-    let work_dir = target_path.parent().ok_or("无法定位皮卡鱼目录")?;
+    let _operation = operation(&shared).await;
     let mut state = shared.lock().await;
-
-    state.generation = state.generation.wrapping_add(1);
+    let prior = state.disconnect();
     let generation = state.generation;
-    state.ready = false;
-    state.is_searching = false;
-    state.active_search = None;
-    state.search_phase = SearchPhase::Idle;
-    let _ = state.phase_tx.send(SearchPhase::Idle);
-    state.stop_notify.notify_waiters();
-    let _ = app.emit("engine-status", "starting");
-
-    if let Some(mut child) = state.child.take() {
-        let _ = child.kill().await;
-    }
-    state.stdin = None;
     state.options.clear();
     state.engine_name.clear();
     state.engine_author.clear();
     state.engine_path = Some(target_path.clone());
     state.nnue_path = nnue_path;
+    let _ = app.emit("engine-status", "starting");
+    if let Some(prior) = prior { prior.reap().await; }
 
-    let mut std_cmd = std::process::Command::new(&target_path);
-    std_cmd.current_dir(work_dir);
-    std_cmd.stdin(Stdio::piped());
-    std_cmd.stdout(Stdio::piped());
-    std_cmd.stderr(Stdio::piped());
-
-    #[cfg(windows)]
-    std_cmd.creation_flags(CREATE_NO_WINDOW);
-
-    let mut child = Command::from(std_cmd)
-        .spawn()
-        .map_err(|e| format!("启动皮卡鱼失败: {}", e))?;
-
-    let stdin = child.stdin.take().ok_or("无法获取引擎 stdin")?;
-    let stdout = child.stdout.take().ok_or("无法获取引擎 stdout")?;
-    let stderr = child.stderr.take();
-
+    let NativeProcess { child, mut input, output:mut lines, .. } =
+        NativeProcess::spawn("Pikafish", &target_path, [] as [&str;0], 128*1024, false)?;
+    native_session::write_command("Pikafish", &mut input, b"uci\n").await?;
     state.child = Some(child);
-    state.stdin = Some(stdin);
-    // Send UCI handshake
-    if let Some(ref mut sin) = state.stdin {
-        let _ = sin.write_all(b"uci\n").await;
-        let _ = sin.flush().await;
-    }
+    state.stdin = Some(input);
+    drop(state);
 
-    // Spawn stderr background reader
-    if let Some(err_pipe) = stderr {
-        tokio::spawn(async move {
-            let reader = BufReader::new(err_pipe);
-            let mut lines = reader.lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let trimmed = line.trim();
-                if !trimmed.is_empty() {
-                    eprintln!("[Pikafish stderr] {}", trimmed);
-                }
-            }
-        });
-    }
+    let health = shared.clone();
+    let emitter = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        let mut state = health.lock().await;
+        if state.generation == generation && !state.ready && state.child.is_some() {
+            let child = state.disconnect();
+            let _ = emitter.emit("engine-status", "stopped");
+            drop(state);
+            if let Some(child) = child { child.reap().await; }
+        }
+    });
 
     // Spawn background reader loop for stdout
     let shared_clone = shared.clone();
     let app_clone = app.clone();
 
     tokio::spawn(async move {
-        let reader = BufReader::new(stdout);
-        let mut lines = reader.lines();
         let mut last_info_emit_by_pv: std::collections::HashMap<u32, Instant> = std::collections::HashMap::new();
         let mut latest_info_by_pv: std::collections::HashMap<u32, EngineInfoPayload> = std::collections::HashMap::new();
-        let mut tracked_search_id: u64 = 0;
+        let mut tracked_ticket: u64 = 0;
         let mut initial_ready_emitted = false;
         let mut external_probe_sent = false;
 
@@ -479,10 +497,6 @@ pub async fn start_engine_internal(
                 // Wrong UCI product, or unknown engine without EvalFile, is not a usable external Pikafish.
                 let has_eval_file = options_clone.iter().any(|option| option.name == "EvalFile");
                 if external && (!st.engine_name.to_ascii_lowercase().contains("pikafish") || !has_eval_file) {
-                    if let Some(mut proc) = st.child.take() {
-                        let _ = proc.kill().await;
-                    }
-                    st.stdin = None;
                     break;
                 }
                 let has_nnue = st.nnue_path.is_some() && has_eval_file;
@@ -495,21 +509,13 @@ pub async fn start_engine_internal(
                 let _ = app_clone.emit("engine-options", options_clone);
 
                 if let Some(ref mut sin) = st.stdin {
-                    // Set NNUE file if found
-                    if has_nnue {
-                        let _ = sin.write_all(b"setoption name EvalFile value pikafish.nnue\n").await;
+                    let mut commands = String::new();
+                    if has_nnue { commands.push_str("setoption name EvalFile value pikafish.nnue\n"); }
+                    for (key, value) in saved_options {
+                        commands.push_str(&option_command(&key, &value));
                     }
-                    // Apply any saved options
-                    for (k, v) in saved_options {
-                        let cmd = if v.is_empty() {
-                            format!("setoption name {}\n", k)
-                        } else {
-                            format!("setoption name {} value {}\n", k, v)
-                        };
-                        let _ = sin.write_all(cmd.as_bytes()).await;
-                    }
-                    let _ = sin.write_all(b"isready\n").await;
-                    let _ = sin.flush().await;
+                    commands.push_str("isready\n");
+                    if native_session::write_command("Pikafish", sin, commands.as_bytes()).await.is_err() { break; }
                 }
             } else if trimmed == "readyok" {
                 if !initial_ready_emitted {
@@ -520,7 +526,7 @@ pub async fn start_engine_internal(
                         // Run a real one-ply opening probe before exposing this process as ready.
                         if !external_probe_sent {
                             let Some(sin) = st.stdin.as_mut() else { break; };
-                            if sin.write_all(b"position startpos\ngo depth 1\n").await.is_err() || sin.flush().await.is_err() {
+                            if native_session::write_command("Pikafish", sin, b"position startpos\ngo depth 1\n").await.is_err() {
                                 break;
                             }
                             external_probe_sent = true;
@@ -541,8 +547,8 @@ pub async fn start_engine_internal(
                     if let Some(active) = active_opt {
                         if !active.aborted {
                             // If a new search ID has started, reset per-search MultiPV tracking
-                            if active.search_id != tracked_search_id {
-                                tracked_search_id = active.search_id;
+                            if active.ticket != tracked_ticket {
+                                tracked_ticket = active.ticket;
                                 last_info_emit_by_pv.clear();
                                 latest_info_by_pv.clear();
                             }
@@ -582,10 +588,6 @@ pub async fn start_engine_internal(
                     if st.generation != generation { return; }
                     if external_probe_sent && !initial_ready_emitted {
                         if !is_opening_probe_move(&bestmove) {
-                            if let Some(mut proc) = st.child.take() {
-                                let _ = proc.kill().await;
-                            }
-                            st.stdin = None;
                             break;
                         }
                         initial_ready_emitted = true;
@@ -593,61 +595,37 @@ pub async fn start_engine_internal(
                         let _ = app_clone.emit("engine-ready", true);
                         continue;
                     }
-                    let active_opt = st.active_search.take();
+                    let Some(active) = st.active_search.take() else {
+                        latest_info_by_pv.clear();
+                        continue;
+                    };
+
+                    // Keep the generation lock through event enqueue, so a replacement search
+                    // cannot publish/receive stale frames before the old boundary is committed.
+                    if !active.aborted {
+                        for (line_num, cached_payload) in latest_info_by_pv.drain() {
+                            if last_info_emit_by_pv.get(&line_num).is_none_or(|t| t.elapsed() >= Duration::from_millis(30)) {
+                                let _ = app_clone.emit("engine-info", cached_payload);
+                            }
+                        }
+                        let payload = EngineBestMovePayload { search_id: active.search_id, is_ai_move: active.is_ai_move, bestmove };
+                        let _ = app_clone.emit("engine-bestmove", payload);
+                    }
+                    latest_info_by_pv.clear();
                     st.is_searching = false;
                     st.search_phase = SearchPhase::Idle;
                     let _ = st.phase_tx.send(SearchPhase::Idle);
-                    let notify = st.stop_notify.clone();
-                    drop(st);
-
-                    // Flush any pending latest MultiPV lines before emitting bestmove
-                    for (line_num, cached_payload) in latest_info_by_pv.drain() {
-                        let last_emit = last_info_emit_by_pv.get(&line_num);
-                        if last_emit.map_or(true, |t| t.elapsed() >= Duration::from_millis(30)) {
-                            let _ = app_clone.emit("engine-info", cached_payload);
-                        }
-                    }
-                    last_info_emit_by_pv.clear();
-
-                    // Notify any legacy thread waiting for the engine to stop
-                    notify.notify_waiters();
-
-                    if let Some(active) = active_opt {
-                        if !active.aborted {
-                            let payload = EngineBestMovePayload {
-                                search_id: active.search_id,
-                                is_ai_move: active.is_ai_move,
-                                bestmove,
-                            };
-                            let _ = app_clone.emit("engine-bestmove", payload);
-                        } else {
-                            eprintln!(
-                                "[UCI Lifecycle] Discarded bestmove '{}' for aborted search ID {}",
-                                bestmove, active.search_id
-                            );
-                        }
-                    }
+                    if let Some(timer) = st.search_expiry.take() { timer.abort(); }
                 }
             }
         }
 
-        // An older stdout task must never clear the replacement process.
         let mut st = shared_clone.lock().await;
         if st.generation != generation { return; }
-        st.ready = false;
-        st.is_searching = false;
-        st.search_phase = SearchPhase::Idle;
-        let _ = st.phase_tx.send(SearchPhase::Idle);
-        st.active_search = None;
-        if let Some(mut child) = st.child.take() {
-            let _ = child.kill().await;
-        }
-        st.stdin = None;
-        let notify = st.stop_notify.clone();
-        drop(st);
-
-        notify.notify_waiters();
+        let child = st.disconnect();
         let _ = app_clone.emit("engine-status", "stopped");
+        drop(st);
+        if let Some(child) = child { child.reap().await; }
     });
 
     Ok(target_path.to_string_lossy().to_string())
@@ -697,11 +675,10 @@ pub fn parse_info_line(line: &str) -> Option<EngineInfoPayload> {
             "score" => {
                 if i + 2 < tokens.len() {
                     let kind = tokens[i + 1];
-                    let val: i32 = tokens[i + 2].parse().unwrap_or(0);
-                    if kind == "cp" {
-                        score_cp = Some(val);
-                    } else if kind == "mate" {
-                        score_mate = Some(val);
+                    match tokens[i + 2].parse().ok().and_then(|val| uci_score(kind, val)) {
+                        Some(Metric::Centipawns(val)) => score_cp = Some(val),
+                        Some(Metric::Mate(val)) => score_mate = Some(val),
+                        _ => {}
                     }
                     i += 2;
                 }
@@ -866,6 +843,7 @@ pub fn validate_fen_for_engine(fen: &str) -> Result<(), String> {
 }
 
 pub async fn search_position_internal(
+    app: AppHandle,
     shared: SharedEngine,
     fen: String,
     moves: Vec<String>,
@@ -883,35 +861,16 @@ pub async fn search_position_internal(
         return Err(format!("引擎安全边界拦截: {}", err_msg));
     }
 
-    // 1. If currently searching or stopping, cleanly abort and wait for engine to reach Idle
-    let phase_rx = {
-        let mut state = shared.lock().await;
-        if state.search_phase != SearchPhase::Idle {
-            if state.search_phase == SearchPhase::Searching {
-                if let Some(ref mut active) = state.active_search {
-                    active.aborted = true;
-                }
-                if let Some(ref mut sin) = state.stdin {
-                    let _ = sin.write_all(b"stop\n").await;
-                    let _ = sin.flush().await;
-                }
-                state.search_phase = SearchPhase::Stopping;
-                let _ = state.phase_tx.send(SearchPhase::Stopping);
-            }
-            Some(state.phase_rx.clone())
-        } else {
-            None
-        }
-    };
-
-    if let Some(rx) = phase_rx {
-        // Wait up to 1500ms for Pikafish to output bestmove for the stopped search
-        let _ = wait_for_idle(rx, Duration::from_millis(1500)).await;
+    if moves.len() > 4096 || moves.iter().any(|m| !is_xiangqi_move(m)) {
+        return Err("棋谱含无效的中国象棋坐标，或超过 4096 步。".into());
     }
-
-    // 2. Start new search on guaranteed idle engine
+    let _operation = operation(&shared).await;
+    drain_search(&app, &shared).await?;
     let mut state = shared.lock().await;
-    let search_id = search_id_opt.unwrap_or_else(|| SEARCH_COUNTER.fetch_add(1, Ordering::SeqCst));
+    if !state.ready { return Err("Pikafish 未就绪。".into()); }
+    let generation = state.generation;
+    let ticket = SEARCH_COUNTER.fetch_add(1, Ordering::SeqCst);
+    let search_id = search_id_opt.unwrap_or(ticket);
     state.current_search_id = search_id;
     eprintln!("[UCI Search] Starting search: ID={}, is_ai_move={}, type={:?}, limit={:?}, fen='{}'", search_id, is_ai_move, search_type, limit_value, fen);
 
@@ -929,15 +888,9 @@ pub async fn search_position_internal(
         let configured = state.current_options_map.get("UCI_ShowWDL").is_some_and(|value| value.eq_ignore_ascii_case("true"));
         (!is_ai_move && multi_pv_override.is_some()) || configured
     });
-    let sin = state.stdin.as_mut().ok_or("引擎未就绪")?;
-    if let Some(show) = wdl {
-        sin.write_all(format!("setoption name UCI_ShowWDL value {show}\n").as_bytes()).await.map_err(|e| e.to_string())?;
-    }
-    if let Some(count) = multipv {
-        sin.write_all(format!("setoption name MultiPV value {}\n", count).as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
-    }
+    let mut commands = String::new();
+    if let Some(show) = wdl { commands.push_str(&format!("setoption name UCI_ShowWDL value {show}\n")); }
+    if let Some(count) = multipv { commands.push_str(&format!("setoption name MultiPV value {count}\n")); }
 
     let pos_cmd = if moves.is_empty() {
         format!("position fen {}\n", fen)
@@ -977,54 +930,63 @@ pub async fn search_position_internal(
         }
     };
 
-    sin.write_all(pos_cmd.as_bytes())
-        .await
-        .map_err(|e| e.to_string())?;
-    sin.write_all(go_cmd.as_bytes())
-        .await
-        .map_err(|e| e.to_string())?;
-    sin.flush().await.map_err(|e| e.to_string())?;
-    eprintln!("[UCI Search] Stdin sent: pos='{}' | go='{}'", pos_cmd.trim(), go_cmd.trim());
+    commands.push_str(&pos_cmd);
+    commands.push_str(&go_cmd);
+    let stdin = state.stdin.as_mut().ok_or("引擎未就绪")?;
+    if let Err(e) = native_session::write_command("Pikafish", stdin, commands.as_bytes()).await {
+        let child = state.disconnect();
+        let _ = app.emit("engine-status", "stopped");
+        drop(state);
+        if let Some(child) = child { child.reap().await; }
+        return Err(e);
+    }
 
     state.is_searching = true;
     state.search_phase = SearchPhase::Searching;
     state.active_search = Some(ActiveSearch {
         search_id,
+        ticket,
         is_ai_move,
         aborted: false,
         ranked_guide: !is_ai_move && multi_pv_override.is_some(),
     });
     let _ = state.phase_tx.send(SearchPhase::Searching);
 
+    if let Some(budget) = pikafish_budget(&go_cmd) {
+        let owner = shared.clone();
+        state.search_expiry = Some(tokio::spawn(async move {
+            tokio::time::sleep(budget).await;
+            let mut state = owner.lock().await;
+            if state.generation == generation && state.active_search.as_ref().is_some_and(|search| search.ticket == ticket) {
+                state.search_expiry.take(); // This timer retires the process; do not abort itself.
+                retire(&app, state).await;
+            }
+        }));
+    }
     Ok(search_id)
 }
 
-pub async fn stop_search_internal(shared: SharedEngine) -> Result<(), String> {
-    let phase_rx = {
-        let mut state = shared.lock().await;
-        if state.search_phase == SearchPhase::Searching {
-            if let Some(ref mut active) = state.active_search {
-                active.aborted = true;
-            }
-            if let Some(ref mut sin) = state.stdin {
-                let _ = sin.write_all(b"stop\n").await;
-                let _ = sin.flush().await;
-            }
-            state.search_phase = SearchPhase::Stopping;
-            let _ = state.phase_tx.send(SearchPhase::Stopping);
-            Some(state.phase_rx.clone())
-        } else if state.search_phase == SearchPhase::Stopping {
-            Some(state.phase_rx.clone())
-        } else {
-            None
-        }
-    };
+fn is_xiangqi_move(m: &str) -> bool {
+    let b = m.as_bytes();
+    b.len() == 4 && (b'a'..=b'i').contains(&b[0]) && b[1].is_ascii_digit()
+        && (b'a'..=b'i').contains(&b[2]) && b[3].is_ascii_digit() && b[..2] != b[2..]
+}
 
-    if let Some(rx) = phase_rx {
-        let _ = wait_for_idle(rx, Duration::from_millis(1500)).await;
-    }
+fn pikafish_budget(go: &str) -> Option<Duration> {
+    if go.trim() == "go infinite" { return None; }
+    let ms = go.strip_prefix("go movetime ").and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(360_000, |ms| ms.min(86_400_000) + 20_000);
+    Some(Duration::from_millis(ms))
+}
 
-    Ok(())
+pub async fn stop_search_internal(app: AppHandle, shared: SharedEngine) -> Result<(), String> {
+    let _operation = operation(&shared).await;
+    drain_search(&app, &shared).await
+}
+
+fn option_command(name: &str, value: &str) -> String {
+    if value.is_empty() { format!("setoption name {name}\n") }
+    else { format!("setoption name {name} value {value}\n") }
 }
 
 fn option_value_supported(option: &UciOptionMeta, value: &str) -> bool {
@@ -1043,58 +1005,30 @@ fn option_value_supported(option: &UciOptionMeta, value: &str) -> bool {
 }
 
 pub async fn set_engine_options_internal(
+    app: AppHandle,
     shared: SharedEngine,
     options: Vec<(String, String)>,
 ) -> Result<(), String> {
     if options.iter().any(|(name, value)| name.is_empty() || name.contains(['\r', '\n', '\0']) || value.contains(['\r', '\n', '\0'])) {
         return Err("UCI 参数不能含换行或 NUL".into());
     }
-    // Stop searching first if currently active
-    let stop_notify = {
-        let mut state = shared.lock().await;
-        if state.is_searching {
-            if let Some(ref mut active) = state.active_search {
-                active.aborted = true;
-            }
-            if let Some(ref mut sin) = state.stdin {
-                let _ = sin.write_all(b"stop\n").await;
-                let _ = sin.flush().await;
-            }
-            state.is_searching = false;
-            Some(state.stop_notify.clone())
-        } else {
-            None
-        }
-    };
-
-    if let Some(notify) = stop_notify {
-        let _ = tokio::time::timeout(Duration::from_millis(500), notify.notified()).await;
-    }
+    let _operation = operation(&shared).await;
+    drain_search(&app, &shared).await?;
 
     let mut state = shared.lock().await;
-    let mut commands = Vec::new();
+    let mut commands: String = options.iter().map(|(name, val)| option_command(name, val)).collect();
+    commands.push_str("isready\n");
+    let stdin = state.stdin.as_mut().ok_or("引擎未就绪")?;
+    if let Err(e) = native_session::write_command("Pikafish", stdin, commands.as_bytes()).await {
+        retire(&app, state).await;
+        return Err(e);
+    }
     for (name, val) in options {
-        let cmd = if val.is_empty() {
-            format!("setoption name {}\n", name)
-        } else {
-            format!("setoption name {} value {}\n", name, val)
-        };
-        commands.push(cmd);
         state.current_options_map.insert(name.clone(), val.clone());
         if let Some(opt) = state.options.iter_mut().find(|o| o.name == name) {
             opt.current_value = Some(val);
         }
     }
-
-    let sin = state.stdin.as_mut().ok_or("引擎未就绪")?;
-    for cmd in commands {
-        sin.write_all(cmd.as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    sin.write_all(b"isready\n").await.map_err(|e| e.to_string())?;
-    sin.flush().await.map_err(|e| e.to_string())?;
-
     Ok(())
 }
 
@@ -1112,32 +1046,19 @@ pub async fn restart_engine_internal(
 }
 
 pub async fn stop_engine_internal(shared: SharedEngine) -> Result<(), String> {
+    let _operation = operation(&shared).await;
     let mut state = shared.lock().await;
-    state.generation = state.generation.wrapping_add(1);
-    state.ready = false;
+    let child = state.disconnect();
     state.current_search_id = SEARCH_COUNTER.fetch_add(1, Ordering::SeqCst);
-    if let Some(ref mut active) = state.active_search {
-        active.aborted = true;
-    }
-    state.active_search = None;
-    state.is_searching = false;
-    state.search_phase = SearchPhase::Idle;
-    let _ = state.phase_tx.send(SearchPhase::Idle);
-
-    if let Some(ref mut sin) = state.stdin {
-        let _ = sin.write_all(b"quit\n").await;
-        let _ = sin.flush().await;
-    }
-    if let Some(mut child) = state.child.take() {
-        let _ = child.kill().await;
-    }
-    state.stdin = None;
-    state.stop_notify.notify_waiters();
+    drop(state);
+    if let Some(child) = child { child.reap().await; }
     Ok(())
 }
 
 #[cfg(test)]
 mod guide_wdl_tests {
+    use super::{is_xiangqi_move, pikafish_budget};
+    use std::time::Duration;
     use super::parse_info_line;
 
     #[test]
@@ -1155,4 +1076,16 @@ mod guide_wdl_tests {
             assert_eq!(parse_info_line(&line).unwrap().wdl, None);
         }
     }
+
+    #[test]
+    fn restricts_move_records_and_distinguishes_finite_native_budgets() {
+        assert!(is_xiangqi_move("h2e2"));
+        for value in ["a0a0", "j2e2", "a3a4\nstop", "a3a4 "] {
+            assert!(!is_xiangqi_move(value));
+        }
+        assert_eq!(pikafish_budget("go infinite\n"), None);
+        assert_eq!(pikafish_budget("go movetime 500\n"), Some(Duration::from_millis(20500)));
+        assert!(pikafish_budget("go depth 512\n").is_some());
+    }
+
 }
