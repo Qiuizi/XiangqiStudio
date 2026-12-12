@@ -25,8 +25,9 @@ jobs:
           install: false
 
       - run: pnpm install --frozen-lockfile
+      # Engine binaries/weights are external; configured native integration tests opt in.
       - run: pnpm test
       - run: pnpm build
 
-      - name: Check native desktop application
-        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+      - name: Test native desktop application (no external engines)
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml

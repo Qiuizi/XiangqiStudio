@@ -1,7 +1,6 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { spawn } from 'child_process';
-import * as path from 'path';
-import * as fs from 'fs';
 import { parseUciMove } from '../src/core/chess/fen';
 import { setActivePinia, createPinia } from 'pinia';
 import { useGameStore } from '../src/stores/gameStore';
@@ -210,9 +209,8 @@ describe('Xiangqi Studio V0.3.4 — 残局研究模式专项综合测试', () =>
     expect(game.isUserTurn).toBe(true);
   });
 
-  it('5. 人机残局对抗模式：真实 Pikafish 引擎落子与双方持续交替对弈', async () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
+  it.skipIf(!pikafishFixture)('5. 人机残局对抗模式：真实 Pikafish 引擎落子与双方持续交替对弈', async () => {
+    const { workdir: engineDir, executable: engineExe } = pikafishFixture!;
 
     const proc = spawn(engineExe, [], {
       cwd: engineDir,

@@ -1,11 +1,10 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useGameStore } from '../src/stores/gameStore';
 import { validatePositionBeforeEngine } from '../src/core/chess/validation';
 import { INITIAL_FEN } from '../src/core/chess/fen';
 import { spawn, ChildProcess } from 'child_process';
-import path from 'path';
-import fs from 'fs';
 
 describe('Xiangqi Studio V0.6 — 引擎局面安全边界与异常恢复专项测试', () => {
   beforeEach(() => {
@@ -191,17 +190,8 @@ describe('Xiangqi Studio V0.6 — 引擎局面安全边界与异常恢复专项�
   });
 
   describe('3. Pikafish 真实引擎边界防御验证 (防段错误崩溃)', () => {
-    it('真实 Pikafish 进程在安全校验守卫下不会因非法 FEN 崩溃', async () => {
-      const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-      const candidateEngines = ['pikafish-avx2.exe', 'pikafish-bmi2.exe'];
-      const engineExe = candidateEngines
-        .map(name => path.join(engineDir, name))
-        .find(p => fs.existsSync(p));
-
-      if (!engineExe) {
-        console.warn('Pikafish executable not found in resources, skipping real process test');
-        return;
-      }
+    it.skipIf(!pikafishFixture)('真实 Pikafish 进程在安全校验守卫下不会因非法 FEN 崩溃', async () => {
+      const { workdir: engineDir, executable: engineExe } = pikafishFixture!;
 
       // 模拟前端与 Rust 端的联合防线：
       // 当截图识别给出一个非法 FEN（例如含有 3 个车）

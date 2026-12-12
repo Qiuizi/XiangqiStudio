@@ -1,9 +1,8 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useGameStore } from '../src/stores/gameStore';
 import { spawn, ChildProcess } from 'child_process';
-import path from 'path';
-import fs from 'fs';
 
 describe('Xiangqi Studio — 残局研究关闭深度解局后推荐箭头清理专项测试 (V0.3.5)', () => {
   let child: ChildProcess | null = null;
@@ -152,18 +151,14 @@ describe('Xiangqi Studio — 残局研究关闭深度解局后推荐箭头清理
     expect((store as any).activeAiSearchId).toBe(999);
   });
 
-  it('6. 真实 Pikafish 引擎联调：开启分析获得推荐箭头，stop 后箭头真实消失', async () => {
-    const enginePath = 'D:/Qiuizi/project/XiangqiStudio/src-tauri/resources/pikafish-bmi2.exe';
-    if (!fs.existsSync(enginePath)) {
-      console.warn('Pikafish binary not found at', enginePath);
-      return;
-    }
+  it.skipIf(!pikafishFixture)('6. 真实 Pikafish 引擎联调：开启分析获得推荐箭头，stop 后箭头真实消失', async () => {
+    const { executable: enginePath, workdir } = pikafishFixture!;
 
     const store = useGameStore();
     await store.enterStudyMode('manual');
     await store.toggleStudyAnalysis();
 
-    child = spawn(enginePath, [], { cwd: path.dirname(enginePath) });
+    child = spawn(enginePath, [], { cwd: workdir });
 
     let firstPvMove: string | null = null;
 

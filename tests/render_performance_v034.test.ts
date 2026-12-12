@@ -1,23 +1,18 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useGameStore } from '../src/stores/gameStore';
 import { spawn } from 'child_process';
-import path from 'path';
-import fs from 'fs';
 
 describe('Xiangqi Studio — AI 计算期间 UI 卡顿与棋盘反复跳动专项测试', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
   });
 
-  it('1. 验证 MultiPV 2 不再被 Rust 节流丢弃，成对均匀派发', async () => {
-    const enginePath = 'D:/Qiuizi/project/XiangqiStudio/src-tauri/resources/pikafish-bmi2.exe';
-    if (!fs.existsSync(enginePath)) {
-      console.warn('Pikafish binary not found at', enginePath);
-      return;
-    }
+  it.skipIf(!pikafishFixture)('1. 验证 MultiPV 2 不再被 Rust 节流丢弃，成对均匀派发', async () => {
+    const { executable: enginePath, workdir } = pikafishFixture!;
 
-    const child = spawn(enginePath, [], { cwd: path.dirname(enginePath) });
+    const child = spawn(enginePath, [], { cwd: workdir });
     const rawLines: string[] = [];
     let startTime = 0;
 

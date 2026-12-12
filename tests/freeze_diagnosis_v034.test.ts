@@ -1,7 +1,6 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { spawn } from 'child_process';
-import * as path from 'path';
-import * as fs from 'fs';
 import { XiangqiBoard } from '../src/core/chess/board';
 import { parseUciMove } from '../src/core/chess/fen';
 import { getAllLegalMoves } from '../src/core/chess/rules';
@@ -14,9 +13,8 @@ describe('Xiangqi Studio — V0.3.4 卡顿回归与任务冲突专项诊断测�
     setActivePinia(createPinia());
   });
 
-  it('实验 A：普通对弈真实连续 20 个人机回合完整对弈 (关闭实时分析，定步长落子验证)', async () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
+  it.skipIf(!pikafishFixture)('实验 A：普通对弈真实连续 20 个人机回合完整对弈 (关闭实时分析，定步长落子验证)', async () => {
+    const { workdir: engineDir, executable: engineExe } = pikafishFixture!;
 
     const proc = spawn(engineExe, [], {
       cwd: engineDir,
@@ -189,9 +187,8 @@ describe('Xiangqi Studio — V0.3.4 卡顿回归与任务冲突专项诊断测�
     expect(game.board.history.length).toBe(0);
   });
 
-  it('实验 E：验证 info 节流与 MultiPV 数据完整性', async () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
+  it.skipIf(!pikafishFixture)('实验 E：验证 info 节流与 MultiPV 数据完整性', async () => {
+    const { workdir: engineDir, executable: engineExe } = pikafishFixture!;
 
     const proc = spawn(engineExe, [], {
       cwd: engineDir,

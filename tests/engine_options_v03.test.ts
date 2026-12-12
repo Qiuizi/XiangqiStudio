@@ -1,13 +1,13 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect } from 'vitest';
 import { spawn } from 'child_process';
-import * as path from 'path';
 import * as fs from 'fs';
 
-describe('Xiangqi Studio V0.3 — Pikafish UCI Options & Search Control Verification', () => {
-  const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-  const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
+describe.skipIf(!pikafishFixture)('Pikafish — official UCI options and search control', () => {
+  const engineDir = pikafishFixture?.workdir ?? '';
+  const engineExe = pikafishFixture?.executable ?? '';
 
-  it('1. 验证真实引擎输出包含全部 V0.3 要求的 UCI 选项', async () => {
+  it('1. 验证真实引擎公布 CEL 所需的 UCI 选项', async () => {
     expect(fs.existsSync(engineExe)).toBe(true);
 
     const proc = spawn(engineExe, [], {
@@ -36,12 +36,14 @@ describe('Xiangqi Studio V0.3 — Pikafish UCI Options & Search Control Verifica
     // Verify key supported options
     expect(output).toContain('option name Threads type spin');
     expect(output).toContain('option name Hash type spin');
-    expect(output).toContain('option name MultiPV type spin default 1 min 1 max 128');
-    expect(output).toContain('option name Skill Level type spin default 20 min 0 max 20');
-    expect(output).toContain('option name UCI_LimitStrength type check default false');
-    expect(output).toContain('option name UCI_Elo type spin default 1280 min 1280 max 3133');
-    expect(output).toContain('option name Repetition Rule type combo');
-    expect(output).toContain('option name ScoreType type combo');
+    expect(output).toMatch(/^id name Pikafish\b/m);
+    expect(output).toMatch(/^option name MultiPV type spin default \d+ min \d+ max \d+/m);
+    expect(output).toMatch(/^option name EvalFile type string/m);
+    // Current full-strength builds don't expose Elo/Skill/Repetition Rule.
+    // The application only writes optional options when the engine advertises them.
+    if (output.includes('option name UCI_ShowWDL')) {
+      expect(output).toMatch(/^option name UCI_ShowWDL type check default (false|true)/m);
+    }
   });
 
   it('2. 验证下发 Threads, Hash, MultiPV 3 后多候选分支实时输出', async () => {

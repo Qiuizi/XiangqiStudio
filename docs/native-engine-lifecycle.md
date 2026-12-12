@@ -27,6 +27,12 @@ preserved for frontend compatibility.
 
 ## Test locally
 
+The standard GitHub CI runner doesn't include any native engine. The TypeScript
+tests that start Pikafish show as skipped unless CEL_TEST_PIKAFISH points to the
+absolute path of an official executable with its matching pikafish.nnue beside
+it. When set incorrectly, the tests fail with a setup error rather than
+silently passing. Rules, state, and mock automation tests do not need the engine.
+
     pnpm test
     pnpm build
     cargo test --manifest-path src-tauri/Cargo.toml

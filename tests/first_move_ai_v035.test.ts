@@ -1,9 +1,8 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useGameStore } from '../src/stores/gameStore';
 import { spawn } from 'child_process';
-import path from 'path';
-import fs from 'fs';
 
 describe('Xiangqi Studio V0.3.5 — 首步 AI 搜索与落子时序专项回归测试', () => {
   beforeEach(() => {
@@ -28,15 +27,11 @@ describe('Xiangqi Studio V0.3.5 — 首步 AI 搜索与落子时序专项回归�
     expect(store.lastMove?.to.file).toBe(4);
   });
 
-  it('2. 验证真实 Pikafish 在玩家首步红炮局面下输出合法走法 (使用用户配置: 14T, 64MB, 1PV, 1500ms)', async () => {
-    const enginePath = 'D:/Qiuizi/project/XiangqiStudio/src-tauri/resources/pikafish-bmi2.exe';
-    if (!fs.existsSync(enginePath)) {
-      console.warn('Pikafish binary not found at', enginePath);
-      return;
-    }
+  it.skipIf(!pikafishFixture)('2. 验证真实 Pikafish 在玩家首步红炮局面下输出合法走法 (使用用户配置: 14T, 64MB, 1PV, 1500ms)', async () => {
+    const { executable: enginePath, workdir } = pikafishFixture!;
 
     const firstMoveFen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 0 1';
-    const child = spawn(enginePath, [], { cwd: path.dirname(enginePath) });
+    const child = spawn(enginePath, [], { cwd: workdir });
     let maxDepth = 0;
     let bestmove: string | null = null;
     let startTime = 0;

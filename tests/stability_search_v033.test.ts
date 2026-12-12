@@ -1,6 +1,6 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { spawn } from 'child_process';
-import * as path from 'path';
 import * as fs from 'fs';
 import { XiangqiBoard } from '../src/core/chess/board';
 import { parseUciMove } from '../src/core/chess/fen';
@@ -13,10 +13,8 @@ describe('Xiangqi Studio V0.3.3 — Search Lifecycle & Stability Verification (�
     setActivePinia(createPinia());
   });
 
-  it('1. 真实 Pikafish 连续 30 个半回合完整对弈测试 (连续走棋无卡死)', async () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
-    const nnueFile = path.join(engineDir, 'pikafish.nnue');
+  it.skipIf(!pikafishFixture)('1. 真实 Pikafish 连续 30 个半回合完整对弈测试 (连续走棋无卡死)', async () => {
+    const { workdir: engineDir, executable: engineExe, nnue: nnueFile } = pikafishFixture!;
 
     expect(fs.existsSync(engineExe)).toBe(true);
     expect(fs.existsSync(nnueFile)).toBe(true);
@@ -124,9 +122,8 @@ describe('Xiangqi Studio V0.3.3 — Search Lifecycle & Stability Verification (�
     expect(board.history.length).toBeGreaterThanOrEqual(20);
   });
 
-  it('2. 验证 stop 与新 search 连续下发时输出先后顺序及隔离性', async () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
+  it.skipIf(!pikafishFixture)('2. 验证 stop 与新 search 连续下发时输出先后顺序及隔离性', async () => {
+    const { workdir: engineDir, executable: engineExe } = pikafishFixture!;
 
     const proc = spawn(engineExe, [], {
       cwd: engineDir,

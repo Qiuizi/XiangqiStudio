@@ -1,26 +1,20 @@
+import { pikafishFixture } from './pikafish-fixture';
 import { describe, it, expect } from 'vitest';
 import { spawn } from 'child_process';
-import * as path from 'path';
 import * as fs from 'fs';
 import { XiangqiBoard } from '../src/core/chess/board';
 import { parseUciMove } from '../src/core/chess/fen';
 import { getAllLegalMoves } from '../src/core/chess/rules';
 
-describe('Real Pikafish Engine Integration Verification (真实皮卡鱼引擎联调测试)', () => {
+describe.skipIf(!pikafishFixture)('Real Pikafish Engine Integration Verification (真实皮卡鱼引擎联调测试)', () => {
   it('1. 引擎可执行文件与 NNUE 权重实际存在', () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const bmi2Exe = path.join(engineDir, 'pikafish-bmi2.exe');
-    const avx2Exe = path.join(engineDir, 'pikafish-avx2.exe');
-    const nnueFile = path.join(engineDir, 'pikafish.nnue');
-
-    expect(fs.existsSync(bmi2Exe) || fs.existsSync(avx2Exe)).toBe(true);
+    const { executable: engine, nnue: nnueFile } = pikafishFixture!;
+    expect(fs.existsSync(engine)).toBe(true);
     expect(fs.existsSync(nnueFile)).toBe(true);
   });
 
   it('2. 真实 Pikafish 进行 20 个半回合实战对局、悔棋与换边测试', async () => {
-    const engineDir = path.resolve(__dirname, '../src-tauri/resources');
-    const engineExe = path.join(engineDir, 'pikafish-bmi2.exe');
-    const nnueFile = path.join(engineDir, 'pikafish.nnue');
+    const { workdir: engineDir, executable: engineExe, nnue: nnueFile } = pikafishFixture!;
 
     const proc = spawn(engineExe, [], {
       cwd: engineDir,
